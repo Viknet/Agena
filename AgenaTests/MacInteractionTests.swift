@@ -191,6 +191,55 @@ struct MacInteractionTests {
         }
     }
 
+    /// The page areas of all live tabs, without blocks that scroll sideways.
+    private var pageViews: [NSScrollView] {
+        views(named: "ScrollView").compactMap { $0 as? NSScrollView }.filter { $0.frame.height > 200 }
+    }
+
+    @Test func switchingTabsKeepsPagesReady() async throws {
+        let first = browser.selectedTab
+        let page = try #require(pageViews.first)
+        for step in 1...10 {
+            page.contentView.scroll(to: NSPoint(x: 0, y: 234.5 * Double(step)))
+            page.reflectScrolledClipView(page.contentView)
+            try await pause(20)
+        }
+        try await pause()
+        let saved = try #require(first.current?.scroll)
+        browser.openInNewTab(url("/two"), select: false)
+        try await pause(900)
+        #expect(pageViews.count == 2, "The new neighbour should be ready before it is selected")
+        let second = browser.tabs[1]
+        let top = page.contentView.bounds.minY
+
+        browser.select(second)
+        try await pause()
+        #expect(isTransparent(page) && first.current?.scroll == saved, "A hidden page should keep its position")
+        browser.select(first)
+        try await pause(100)
+        #expect(!isTransparent(page) && abs(page.contentView.bounds.minY - top) < 1)
+
+        // Only the visible page reacts to the mouse. The hidden one has links in other places.
+        browser.select(second)
+        try await pause()
+        let shown = try #require(pageViews.first { !isTransparent($0) })
+        let hidden = try #require(pageViews.first { isTransparent($0) })
+        func links(in page: NSScrollView) -> [NSPoint] {
+            views(named: "ClickView").filter { $0.isDescendant(of: page) }.map(center)
+                .filter { page.convert(page.bounds, to: nil).insetBy(dx: 0, dy: 80).contains($0) }
+        }
+        let visible = links(in: shown)
+        let point = try #require(links(in: hidden).first { point in visible.allSatisfy { abs($0.y - point.y) > 30 } })
+        try await middleClick(point)
+        #expect(browser.tabs.count == 2, "A link of a hidden page was clicked")
+        try await middleClick(try #require(visible.first))
+        #expect(browser.tabs.count == 3 && browser.selectedTab === second)
+    }
+
+    private func isTransparent(_ view: NSView) -> Bool {
+        sequence(first: view, next: \.superview).contains { $0.alphaValue == 0 }
+    }
+
     /// The field sits in the window's toolbar, where focus is easy to break.
     @Test func newTabFocusesAddressField() async throws {
         #expect(!(window.firstResponder is NSTextView))

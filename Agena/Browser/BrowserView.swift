@@ -13,16 +13,7 @@ struct BrowserView: View {
         @Bindable var tab = browser.selectedTab
 
         NavigationStack {
-            TabContentView(browser: browser, tab: tab)
-                .id(tab.id)
-                #if os(iOS)
-                // Scrolling the page ends typing. The system's own way, `.immediately`, cuts off the
-                // keyboard's animation, and sometimes brings the keyboard back afterwards.
-                .scrollDismissesKeyboard(.never)
-                .onScrollPhaseChange { _, phase in
-                    if phase == .interacting, browser.addressDraft != nil { browser.addressDraft = nil }
-                }
-                #endif
+            TabPages(browser: browser)
                 .safeAreaInset(edge: .top, spacing: 0) {
                     if presentation == .strip, browser.tabs.count > 1 { TabStrip(browser: browser) }
                 }

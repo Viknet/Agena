@@ -53,7 +53,7 @@ struct HistoryPages: View {
         }
         .onGeometryChange(for: CGFloat.self) { max($0.size.width, 1) } action: { width = $0 }
         .historySwipe(HistorySwipeHandler(
-            canSwipe: { browser.addressDraft == nil && tab.neighbour($0) != nil },
+            canSwipe: { browser.selectedTab === tab && browser.addressDraft == nil && tab.neighbour($0) != nil },
             update: update, settle: settle))
     }
 

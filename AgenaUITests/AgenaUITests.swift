@@ -291,6 +291,44 @@ final class AgenaUITests: XCTestCase {
         XCTAssert(heading("Page /three").waitForExistence(timeout: 5))
     }
 
+    /// Switching between tabs brings back the exact position, and only the visible page reacts.
+    func testTabsKeepPosition() throws {
+        app.launch()
+        guard !app.buttons["New Tab"].firstMatch.exists else { throw XCTSkip("Needs a narrow screen") }
+        func scroll() { app.swipeUp(velocity: .slow); app.swipeUp(velocity: .slow); sleep(1) }
+        func toTop(_ title: String) {
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.width / 2, dy: 8)).tap()
+            sleep(2)
+            XCTAssert(heading(title).isHittable, "Tapping the status bar should scroll to the top of \(title)")
+        }
+        type(address: "demo.example/one\n")
+        XCTAssert(heading("Page /one").waitForExistence(timeout: 5))
+        scroll()
+        toTop("Page /one")
+        scroll()
+        let text = app.staticTexts.allElementsBoundByIndex.first {
+            $0.label.hasPrefix("Paragraph") && $0.isHittable && $0.frame.minY > 200 }
+        let frame = try XCTUnwrap(text).frame
+        // The whole paragraph is too long for a query.
+        let start = try XCTUnwrap(text).label.prefix(while: { $0 != "." }) + "."
+        let paragraph = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", String(start))).firstMatch
+        openNewTab()
+        address.typeText("demo.example/two\n")
+        XCTAssert(heading("Page /two").waitForExistence(timeout: 5))
+        XCTAssertFalse(paragraph.exists && paragraph.isHittable && paragraph.frame == frame)
+        drag(dx: 200, dy: 0)
+        XCTAssert(paragraph.waitForExistence(timeout: 5))
+        capture("back")
+        XCTAssertEqual(paragraph.frame.minY, frame.minY, accuracy: 1)
+        drag(dx: -200, dy: 0)
+        XCTAssert(heading("Page /two").waitForExistence(timeout: 5))
+        scroll()
+        toTop("Page /two")
+        drag(dx: 200, dy: 0)
+        XCTAssert(paragraph.waitForExistence(timeout: 5))
+        XCTAssertEqual(paragraph.frame.minY, frame.minY, accuracy: 1)
+    }
+
     private func drag(_ element: XCUIElement? = nil, dx: CGFloat, dy: CGFloat, hold: TimeInterval = 0) {
         let start = (element ?? address).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: dx, dy: dy)),

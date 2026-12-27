@@ -28,6 +28,12 @@ final class BrowserModel {
     /// The page that the user is choosing a certificate for.
     var identityRequest: IdentityChooser.Request?
 
+    /// Tabs whose pages are laid out, whether visible or not.
+    private var liveIDs: Set<Tab.ID> = []
+    /// The tabs used last, the selected one first.
+    @ObservationIgnored private var recentTabs: [Tab] = []
+    private static let recentTabLimit = 5
+
     @ObservationIgnored private let trustStore: TrustStore
     @ObservationIgnored private let fetch: PageLoad
     @ObservationIgnored private let sessionFile: JSONFile<SessionSnapshot>
@@ -59,6 +65,7 @@ final class BrowserModel {
         self.tabs = tabs
         selectedTab = tabs[min(max(session?.selected ?? 0, 0), tabs.count - 1)]
         tabs.forEach(observe)
+        markAsUsed(selectedTab)
         selectedTab.loadIfNeeded()
     }
 
@@ -69,6 +76,7 @@ final class BrowserModel {
 
     func select(_ tab: Tab) {
         addressDraft = nil
+        markAsUsed(tab)
         selectedTab = tab
         tab.loadIfNeeded()
         saveSession()
@@ -103,6 +111,8 @@ final class BrowserModel {
             if closedTabs.count > 20 { closedTabs.removeFirst() }
         }
         tabs.remove(at: index)
+        recentTabs.removeAll { $0 === tab }
+        liveIDs.remove(tab.id)
         if tabs.isEmpty { insert(Tab(fetch: fetch), after: nil, select: true) }
         if tab === selectedTab { select(tabs[min(index, tabs.count - 1)]) }
         saveSession()
@@ -125,6 +135,40 @@ final class BrowserModel {
             if let entry { self?.history.record(entry.url, title: entry.title) }
             self?.saveSession()
         }
+    }
+
+    // MARK: Live tabs
+
+    var liveTabs: [Tab] { tabs.filter { liveIDs.contains($0.id) } }
+
+    private func markAsUsed(_ tab: Tab) {
+        recentTabs.removeAll { $0 === tab }
+        recentTabs.insert(tab, at: 0)
+        recentTabs = Array(recentTabs.prefix(Self.recentTabLimit))
+        prepare(tab)
+    }
+
+    /// Has the tab's page laid out before it is needed. Doesn't load anything from the network.
+    func prepare(_ tab: Tab) {
+        if !liveIDs.contains(tab.id) { liveIDs.insert(tab.id) }
+    }
+
+    /// Prepares the tabs on both sides and the recent ones, and lets go of all others.
+    /// Works in steps with pauses, so that it doesn't get in the way of scrolling.
+    func prepareTabs() async {
+        let sides = [1, tabs.count - 1].map { tabs[(selectedIndex + $0) % tabs.count] }
+        let wanted = sides + recentTabs
+        let unwanted = liveIDs.subtracting(wanted.map(\.id))
+        if !unwanted.isEmpty { liveIDs.subtract(unwanted) }
+        for tab in wanted where !liveIDs.contains(tab.id) {
+            try? await Task.sleep(for: .milliseconds(200))
+            if Task.isCancelled { return }
+            if tabs.contains(where: { $0 === tab }) { prepare(tab) }
+        }
+    }
+
+    func releaseHiddenTabs() {
+        if liveIDs != [selectedTab.id] { liveIDs = [selectedTab.id] }
     }
 
     // MARK: Addresses

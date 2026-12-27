@@ -134,7 +134,8 @@ private struct TrackpadSwipe: NSViewRepresentable {
         /// Whether something under the pointer can still scroll sideways, such as a wide block.
         private func canScroll(_ direction: HistoryDirection, at point: NSPoint) -> Bool {
             func search(_ view: NSView) -> Bool {
-                guard !view.isHidden, view.bounds.contains(view.convert(point, from: nil)) else { return false }
+                // Pages of hidden tabs are transparent.
+                guard !view.isHidden, view.alphaValue > 0, view.bounds.contains(view.convert(point, from: nil)) else { return false }
                 if let scrollView = view as? NSScrollView, let document = scrollView.documentView {
                     let shown = scrollView.documentVisibleRect
                     if direction == .back ? shown.minX > document.bounds.minX + 1

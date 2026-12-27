@@ -179,6 +179,23 @@ struct BrowserModelTests {
         #expect(browser.tabs.count == 1 && browser.selectedTab.current == nil)
     }
 
+    @Test func recentAndNeighbouringTabsStayLive() async throws {
+        let browser = browser()
+        try await visit(browser, "/0")
+        for number in 1..<12 { browser.openInNewTab(url("/\(number)"), select: false) }
+        let tabs = browser.tabs
+        #expect(browser.liveTabs.map(\.id) == [tabs[0].id])
+        await browser.prepareTabs()
+        #expect(Set(browser.liveTabs.map(\.id)) == Set([0, 1, 11].map { tabs[$0].id }))
+        for index in [3, 4, 5, 6, 7, 8] { browser.select(tabs[index]) }
+        await browser.prepareTabs()
+        #expect(browser.liveTabs.map(\.id) == (4...9).map { tabs[$0].id })
+        browser.close(tabs[6])
+        #expect(!browser.liveTabs.contains { $0 === tabs[6] })
+        browser.releaseHiddenTabs()
+        #expect(browser.liveTabs.map(\.id) == [browser.selectedTab.id])
+    }
+
     @Test func sessionIsRestored() async throws {
         let first = browser()
         try await visit(first, "/a", "/b")

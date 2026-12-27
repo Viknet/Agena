@@ -72,6 +72,10 @@ struct CompactAddressBar: View {
                 let isHorizontal = drag?.isHorizontal ?? (abs(size.width) > abs(size.height))
                 drag = Drag(isHorizontal: isHorizontal, distance: size.width)
             }
+            .onChanged { value in
+                // Its page gets built during the swipe, unless it already is.
+                if let tab = neighbour(for: value.translation.width) { browser.prepare(tab) }
+            }
             .onEnded { value in
                 let size = value.translation
                 guard abs(size.width) > abs(size.height),
