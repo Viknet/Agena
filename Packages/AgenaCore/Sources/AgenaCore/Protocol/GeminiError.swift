@@ -4,6 +4,7 @@ public enum GeminiError: Error, Equatable, Sendable {
     case invalidURL(String)
     case userInfoInURL
     case urlTooLong
+    case blockedPort(UInt16)
     case connection(String)
     case timedOut
     case malformedHeader
@@ -14,12 +15,16 @@ public enum GeminiError: Error, Equatable, Sendable {
     case unsupportedCharset(String)
     case certificateChanged(CertificateChange)
     case server(status: Int, message: String)
+    /// A Gopher server answered with an error item.
+    case gopher(String)
 }
 
 extension GeminiError {
     public var title: String {
         switch self {
         case .invalidURL, .userInfoInURL, .urlTooLong: "Invalid Address"
+        case .blockedPort: "Port Not Allowed"
+        case .gopher: "Gopher Server Error"
         case .connection: "Can’t Connect"
         case .timedOut: "Connection Timed Out"
         case .malformedHeader, .unsupportedStatus: "Invalid Response"
@@ -46,9 +51,11 @@ extension GeminiError {
 
     public var explanation: String {
         switch self {
-        case .invalidURL(let text): "“\(text)” is not a valid Gemini address."
-        case .userInfoInURL: "Gemini addresses can’t contain a user name or password."
-        case .urlTooLong: "Gemini addresses are limited to \(GeminiURL.maximumLength) bytes."
+        case .invalidURL(let text): "“\(text)” is not a valid Gemini or Gopher address."
+        case .blockedPort(let port): "Port \(port) belongs to another kind of service, so Agena doesn’t open it."
+        case .gopher(let message): message.isEmpty ? "The server gave no further details." : message
+        case .userInfoInURL: "Addresses can’t contain a user name or password."
+        case .urlTooLong: "Addresses are limited to \(GeminiURL.maximumLength) bytes."
         case .connection(let reason): reason
         case .timedOut: "The server took too long to respond."
         case .malformedHeader: "The server sent a response that doesn’t follow the Gemini protocol."

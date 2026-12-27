@@ -4,9 +4,9 @@ import Observation
 public struct Bookmark: Codable, Hashable, Identifiable, Sendable {
     public let id: UUID
     public var title: String
-    public let url: GeminiURL
+    public let url: PageURL
 
-    public init(id: UUID = UUID(), title: String, url: GeminiURL) {
+    public init(id: UUID = UUID(), title: String, url: PageURL) {
         self.id = id
         self.title = title
         self.url = url
@@ -23,15 +23,15 @@ public final class Bookmarks {
         items = file.load() ?? []
     }
 
-    public func contains(_ url: GeminiURL) -> Bool { items.contains { $0.url == url } }
+    public func contains(_ url: PageURL) -> Bool { items.contains { $0.url == url } }
 
-    public func add(title: String, url: GeminiURL) {
+    public func add(title: String, url: PageURL) {
         guard !contains(url) else { return }
         items.append(Bookmark(title: title, url: url))
         file.save(items)
     }
 
-    public func remove(_ url: GeminiURL) {
+    public func remove(_ url: PageURL) {
         items.removeAll { $0.url == url }
         file.save(items)
     }
@@ -45,10 +45,10 @@ public final class Bookmarks {
 }
 
 public struct Visit: Codable, Hashable, Identifiable, Sendable {
-    public let url: GeminiURL
+    public let url: PageURL
     public var title: String
     public var date: Date
-    public var id: GeminiURL { url }
+    public var id: PageURL { url }
 }
 
 /// Visited pages, newest first, one entry per address.
@@ -65,14 +65,14 @@ public final class History {
         visits = file.load() ?? []
     }
 
-    public func record(_ url: GeminiURL, title: String, date: Date = .now) {
+    public func record(_ url: PageURL, title: String, date: Date = .now) {
         visits.removeAll { $0.url == url }
         visits.insert(Visit(url: url, title: title, date: date), at: 0)
         if visits.count > limit { visits.removeLast(visits.count - limit) }
         scheduleSave()
     }
 
-    public func remove(_ url: GeminiURL) {
+    public func remove(_ url: PageURL) {
         visits.removeAll { $0.url == url }
         flush()
     }
@@ -121,11 +121,11 @@ public struct ScrollAnchor: Codable, Equatable, Sendable {
 /// Open tabs, as saved between launches.
 public struct SessionSnapshot: Codable, Equatable, Sendable {
     public struct Entry: Codable, Equatable, Sendable {
-        public var url: GeminiURL
+        public var url: PageURL
         public var title: String
         public var scroll: ScrollAnchor?
 
-        public init(url: GeminiURL, title: String, scroll: ScrollAnchor?) {
+        public init(url: PageURL, title: String, scroll: ScrollAnchor?) {
             self.url = url
             self.title = title
             self.scroll = scroll

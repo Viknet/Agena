@@ -8,15 +8,16 @@
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>CFBundleURLName</key>
-			<string>Gemini address</string>
+			<string>Gemini or Gopher address</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>gemini</string>
+				<string>gopher</string>
 			</array>
 		</dict>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Agena connects to Gemini servers on your local network when you open their addresses.</string>
+	<string>Agena connects to Gemini and Gopher servers on your local network when you open their addresses.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

@@ -127,11 +127,12 @@ private struct LoadingBar: View {
 struct StartView: View {
     let browser: BrowserModel
 
-    private static let places: [(String, GeminiURL)] = [
+    private static let places: [(String, PageURL)] = [
         ("Project Gemini", "gemini://geminiprotocol.net/"),
         ("Search with Kennedy", "gemini://kennedy.gemi.dev/"),
         ("Geminispace BBS", "gemini://bbs.geminispace.org/"),
-    ].compactMap { name, address in (try? GeminiURL(address)).map { (name, $0) } }
+        ("Floodgap, a Gopher Hub", "gopher://gopher.floodgap.com/"),
+    ].compactMap { name, address in (try? PageURL(address)).map { (name, $0) } }
 
     var body: some View {
         ScrollView {
@@ -148,7 +149,7 @@ struct StartView: View {
         }
     }
 
-    private func section(_ title: LocalizedStringKey, _ items: [(String, GeminiURL)]) -> some View {
+    private func section(_ title: LocalizedStringKey, _ items: [(String, PageURL)]) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.headline).foregroundStyle(.secondary)
             ForEach(items, id: \.1) { name, url in

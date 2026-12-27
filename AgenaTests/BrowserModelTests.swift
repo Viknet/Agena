@@ -23,7 +23,7 @@ struct BrowserModelTests {
         }
     }
 
-    private func url(_ path: String) -> GeminiURL { try! GeminiURL("gemini://e.org\(path)") }
+    private func url(_ path: String) -> PageURL { try! PageURL("gemini://e.org\(path)") }
 
     private func settle(_ tab: Agena.Tab) async throws {
         for _ in 0..<500 where tab.isLoading { try await Task.sleep(for: .milliseconds(5)) }
@@ -131,6 +131,23 @@ struct BrowserModelTests {
         tab.open(url("/slow?hunter2"), isSensitive: true)
         #expect(tab.displayedURL == url("/slow"))
         tab.stop()
+    }
+
+    @Test func gopherPages() async throws {
+        let browser = BrowserModel(directory: directory) { url, _ in
+            .content(LoadedContent(url: url, type: .gopherMenu, body: .text(Data("iHello\n1Next\t/n\te.org\t70".utf8))))
+        }
+        browser.addressDraft = "gopher.e.org/1/dir/list"
+        #expect(browser.openAddress())
+        let tab = browser.selectedTab
+        try await settle(tab)
+        #expect(tab.title == "list" && tab.current?.url.string == "gopher://gopher.e.org/1/dir/list")
+        guard case .gemtext(let document) = tab.current?.page?.body else { Issue.record("Not a menu"); return }
+        #expect(document.blocks.count == 2)
+        browser.toggleBookmark()
+        browser.saveAll()
+        let next = BrowserModel(directory: directory) { _, _ in throw GeminiError.timedOut }
+        #expect(next.isBookmarked && next.history.visits.count == 1)
     }
 
     @Test func newerLoadReplacesOlder() async throws {

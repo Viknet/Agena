@@ -36,7 +36,7 @@ final class BrowserModel {
         sessionFile = JSONFile(directory: directory, name: "session")
         let trustStore = TrustStore(file: JSONFile(directory: directory, name: "trust"))
         self.trustStore = trustStore
-        let fetch = fetch ?? { try await GeminiLoader(trust: trustStore).load($0, progress: $1) }
+        let fetch = fetch ?? { try await PageLoader(trust: trustStore).load($0, progress: $1) }
         self.fetch = fetch
 
         let session = sessionFile.load()
@@ -75,7 +75,7 @@ final class BrowserModel {
         addressDraft = ""
     }
 
-    func openInNewTab(_ url: GeminiURL, select: Bool) {
+    func openInNewTab(_ url: PageURL, select: Bool) {
         let tab = Tab(fetch: fetch)
         insert(tab, after: selectedTab, select: select)
         tab.open(url)
@@ -116,21 +116,21 @@ final class BrowserModel {
     // MARK: Addresses
 
     /// Opens a page in the current tab and ends address editing.
-    func open(_ url: GeminiURL) {
+    func open(_ url: PageURL) {
         addressDraft = nil
         selectedTab.open(url)
     }
 
-    /// Opens what the user typed. Returns false when it isn't a Gemini address.
+    /// Opens what the user typed. Returns false when it isn't a valid address.
     func openAddress() -> Bool {
-        guard let url = try? GeminiURL(userInput: addressDraft ?? "") else { return false }
+        guard let url = try? PageURL(userInput: addressDraft ?? "") else { return false }
         open(url)
         return true
     }
 
-    /// A `gemini://` link from another app. Reuses the tab only when it is empty.
+    /// A `gemini://` or `gopher://` link from another app. Reuses the tab only when it is empty.
     func openFromSystem(_ url: URL) {
-        guard let url = try? GeminiURL(url) else { return }
+        guard let url = try? PageURL(url) else { return }
         showsOverview = false
         showsLibrary = false
         if selectedTab.current == nil { open(url) } else { openInNewTab(url, select: true) }
@@ -151,9 +151,9 @@ final class BrowserModel {
 
     struct Suggestion: Identifiable {
         let title: String
-        let url: GeminiURL
+        let url: PageURL
         let isBookmark: Bool
-        var id: GeminiURL { url }
+        var id: PageURL { url }
     }
 
     /// Bookmarks and visited pages that match the address being typed.

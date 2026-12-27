@@ -44,14 +44,21 @@ struct BrowserView: View {
         .sheet(isPresented: $browser.showsOverview) { TabOverview(browser: browser) }
         .sheet(isPresented: $browser.showsLibrary) { LibraryView(browser: browser) }
         .sheet(item: $tab.prompt) { PromptView(tab: tab, prompt: $0) }
-        .alert("Open in Another App?", isPresented: .init(
+        .alert(leavesApp ? "Open in Another App?" : "Leave This Site?", isPresented: .init(
             get: { tab.externalURL != nil }, set: { if !$0 { tab.externalURL = nil } }
         ), presenting: tab.externalURL) { url in
-            Button("Open") { openURL(url) }
+            Button("Open") {
+                if let page = try? PageURL(url) { tab.open(page) } else { openURL(url) }
+            }
             Button("Cancel", role: .cancel) {}
         } message: { url in
             Text(verbatim: url.absoluteString)
         }
+    }
+
+    /// A server can also redirect to a page that Agena shows itself, but without encryption.
+    private var leavesApp: Bool {
+        browser.selectedTab.externalURL.map { (try? PageURL($0)) == nil } ?? true
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {

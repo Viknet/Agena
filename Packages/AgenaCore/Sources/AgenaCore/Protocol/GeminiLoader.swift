@@ -8,13 +8,13 @@ public struct LoadedContent: Sendable {
         case file(URL, size: Int)
     }
 
-    public let url: GeminiURL
+    public let url: PageURL
     public let type: MIMEType
     public let body: Body
     /// The server didn't end the response properly, so some of it may be missing.
     public let isPossiblyIncomplete: Bool
 
-    public init(url: GeminiURL, type: MIMEType, body: Body, isPossiblyIncomplete: Bool = false) {
+    public init(url: PageURL, type: MIMEType, body: Body, isPossiblyIncomplete: Bool = false) {
         self.url = url
         self.type = type
         self.body = body
@@ -24,8 +24,8 @@ public struct LoadedContent: Sendable {
 
 public enum LoadOutcome: Sendable {
     case content(LoadedContent)
-    case input(url: GeminiURL, prompt: String, isSensitive: Bool)
-    /// A redirect that leaves Gemini, which needs the user's consent.
+    case input(url: PageURL, prompt: String, isSensitive: Bool)
+    /// A redirect that leaves the protocol, which needs the user's consent.
     case externalRedirect(URL)
 }
 
@@ -45,24 +45,29 @@ public struct GeminiLoader: Sendable {
     ) async throws -> LoadOutcome {
         var url = url
         for _ in 0...Self.maximumRedirects {
-            let exchange = GeminiExchange(url: url, trust: trust, idleTimeout: idleTimeout)
+            let exchange = Exchange(
+                host: url.host, port: url.port, security: .tls(trust), idleTimeout: idleTimeout)
             defer { exchange.close() }
-            try await exchange.open()
+            try await exchange.open(sending: Data((url.string + "\r\n").utf8))
             var (header, rest) = try await readHeader(exchange)
 
             switch header.kind {
             case .input:
-                return .input(url: url, prompt: header.meta, isSensitive: header.isSensitiveInput)
+                return .input(url: .gemini(url), prompt: header.meta, isSensitive: header.isSensitiveInput)
             case .success:
-                return .content(try await readBody(
-                    exchange, url: url, type: MIMEType(meta: header.meta), start: &rest, progress: progress))
+                return .content(try await exchange.readBody(
+                    url: .gemini(url), type: MIMEType(meta: header.meta), start: &rest,
+                    memoryLimit: memoryLimit, progress: progress))
             case .redirect:
-                guard !header.meta.isEmpty, let target = LinkTarget(header.meta, relativeTo: url) else {
+                guard !header.meta.isEmpty, let target = LinkTarget(header.meta, relativeTo: .gemini(url)) else {
                     throw GeminiError.invalidRedirect(header.meta)
                 }
                 switch target {
-                case .gemini(let next):
+                case .page(.gemini(let next)):
                     url = next
+                case .page(let other):
+                    // Leaving encryption behind needs consent as well.
+                    return .externalRedirect(other.url)
                 case .external(let external):
                     guard LinkTarget.isAllowedExternally(external) else {
                         throw GeminiError.invalidRedirect(header.meta)
@@ -76,7 +81,7 @@ public struct GeminiLoader: Sendable {
         throw GeminiError.tooManyRedirects
     }
 
-    private func readHeader(_ exchange: GeminiExchange) async throws -> (GeminiHeader, Data) {
+    private func readHeader(_ exchange: Exchange) async throws -> (GeminiHeader, Data) {
         var buffer = Data()
         while true {
             if let end = buffer.firstRange(of: Data([0x0D, 0x0A])) {
@@ -90,30 +95,33 @@ public struct GeminiLoader: Sendable {
             }
         }
     }
+}
 
-    private func readBody(
-        _ exchange: GeminiExchange, url: GeminiURL, type: MIMEType, start: inout Data,
+extension Exchange {
+    /// Reads the rest of the response. Text and images stay in memory, anything else goes to a file.
+    func readBody(
+        url: PageURL, type: MIMEType, start: inout Data, memoryLimit: Int,
         progress: @Sendable (Int) -> Void
     ) async throws -> LoadedContent {
-        guard type.isText || type.isDisplayableImage else {
-            return try await download(exchange, url: url, type: type, start: start, progress: progress)
+        guard type.isText || type == .gopherMenu || type.isDisplayableImage else {
+            return try await download(url: url, type: type, start: start, progress: progress)
         }
         var data = start
         while true {
             guard data.count <= memoryLimit else { throw GeminiError.tooLarge(limit: memoryLimit) }
             progress(data.count)
-            switch try await exchange.next() {
+            switch try await next() {
             case .data(let chunk): data.append(chunk)
             case .end(let clean):
                 return LoadedContent(
-                    url: url, type: type, body: type.isText ? .text(data) : .image(data),
+                    url: url, type: type, body: type.isDisplayableImage ? .image(data) : .text(data),
                     isPossiblyIncomplete: !clean)
             }
         }
     }
 
     private func download(
-        _ exchange: GeminiExchange, url: GeminiURL, type: MIMEType, start: Data,
+        url: PageURL, type: MIMEType, start: Data,
         progress: @Sendable (Int) -> Void
     ) async throws -> LoadedContent {
         let file = FileManager.default.temporaryDirectory
@@ -128,7 +136,7 @@ public struct GeminiLoader: Sendable {
             var size = start.count
             while true {
                 progress(size)
-                switch try await exchange.next() {
+                switch try await next() {
                 case .data(let chunk):
                     try handle.write(contentsOf: chunk)
                     size += chunk.count

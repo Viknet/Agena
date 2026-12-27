@@ -106,7 +106,7 @@ public struct GeminiURL: Hashable, Sendable, CustomStringConvertible {
 
     // MARK: Normalisation
 
-    private static func asciiHost(_ encoded: String) throws -> String {
+    static func asciiHost(_ encoded: String) throws -> String {
         let host = (encoded.removingPercentEncoding ?? encoded)
             .trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
         if host.contains(":") { return host.lowercased() }
@@ -150,42 +150,5 @@ extension GeminiURL: Codable {
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.singleValueContainer()
         try container.encode(string)
-    }
-}
-
-/// Where a link leads.
-public enum LinkTarget: Hashable, Sendable {
-    case gemini(GeminiURL)
-    case external(URL)
-
-    /// Resolves a URI reference found in a page. Returns nil when it cannot be followed.
-    public init?(_ reference: String, relativeTo base: GeminiURL) {
-        // RFC 3986: a query-only reference keeps the base path, an empty one is the base itself.
-        guard let url = URL(string: reference, relativeTo: base.url)?.absoluteURL,
-              let scheme = url.scheme?.lowercased() else { return nil }
-        if scheme == "gemini" {
-            guard let target = try? GeminiURL(url) else { return nil }
-            self = .gemini(target)
-        } else {
-            self = .external(url)
-        }
-    }
-
-    public var string: String {
-        switch self {
-        case .gemini(let url): url.string
-        case .external(let url): url.absoluteString
-        }
-    }
-
-    /// Local files are never opened from a remote page: the system would launch them.
-    public static func isAllowedExternally(_ url: URL) -> Bool {
-        guard let scheme = url.scheme?.lowercased() else { return false }
-        return !["file", "javascript", "data"].contains(scheme)
-    }
-
-    /// Common schemes open directly. Anything else can trigger an action in another app, so ask.
-    public static func needsConfirmation(_ url: URL) -> Bool {
-        !["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "")
     }
 }

@@ -103,7 +103,7 @@ struct LibraryView: View {
     }
 
     private func row(
-        _ title: String, _ url: GeminiURL, date: Date? = nil,
+        _ title: String, _ url: PageURL, date: Date? = nil,
         delete: @escaping () -> Void, @ViewBuilder menu: () -> some View
     ) -> some View {
         Button {

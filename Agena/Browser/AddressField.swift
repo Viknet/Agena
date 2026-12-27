@@ -27,6 +27,13 @@ struct AddressField: View {
     var body: some View {
         let tab = browser.selectedTab
         HStack(spacing: 8) {
+            if !isFocused, tab.displayedURL?.isEncrypted == false {
+                Image(systemName: "lock.open")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .help("Gopher pages aren’t encrypted")
+                    .accessibilityLabel("Not encrypted")
+            }
             AddressTextField(
                 text: text, isFocused: $isFocused, isInvalid: isInvalid, showsClearButton: isCompact,
                 selectsAll: browser.addressDraft ?? pageAddress == pageAddress, onSubmit: submit)
@@ -35,7 +42,7 @@ struct AddressField: View {
 
             if isInvalid {
                 Image(systemName: "exclamationmark.triangle").foregroundStyle(.red)
-                    .accessibilityLabel("Not a valid Gemini address")
+                    .accessibilityLabel("Not a valid address")
             }
             if isFocused {
                 if !isCompact {

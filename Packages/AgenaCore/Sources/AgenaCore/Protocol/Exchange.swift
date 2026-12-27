@@ -7,47 +7,63 @@ import Synchronization
 ///
 /// Reads are pulled by the caller, so a slow consumer slows the server down
 /// instead of filling memory.
-final class GeminiExchange: Sendable {
+final class Exchange: Sendable {
+    enum Security {
+        case tls(TrustStore)
+        /// Gopher sends everything in the clear.
+        case none
+    }
+
     private struct State {
         var failure: GeminiError?
         var opening: CheckedContinuation<Void, any Error>?
         var isFinished = false
     }
 
-    private let url: GeminiURL
+    private let host: String
+    private let port: UInt16
     private let connection: NWConnection
     private let idleTimeout: Duration
     private let queue = DispatchQueue(label: "me.viknet.Agena.exchange")
     private let state: Mutex<State>
 
-    init(url: GeminiURL, trust: TrustStore, idleTimeout: Duration) {
-        self.url = url
+    init(host: String, port: UInt16, security: Security, idleTimeout: Duration) {
+        self.host = host
+        self.port = port
         self.idleTimeout = idleTimeout
+        let rejection = Rejection()
+        self.rejection = rejection
+        let parameters = switch security {
+        case .tls(let trust):
+            NWParameters(tls: Self.tls(host: host, port: port, trust: trust, rejection: rejection, queue: queue))
+        case .none:
+            NWParameters.tcp
+        }
+        connection = NWConnection(
+            host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: port)!, using: parameters)
+        state = Mutex(State())
+    }
 
+    private static func tls(
+        host: String, port: UInt16, trust: TrustStore, rejection: Rejection, queue: DispatchQueue
+    ) -> NWProtocolTLS.Options {
         let tls = NWProtocolTLS.Options()
         let options = tls.securityProtocolOptions
         sec_protocol_options_set_min_tls_protocol_version(options, .TLSv12)
         // A resumed session would skip the certificate check.
         sec_protocol_options_set_tls_resumption_enabled(options, false)
-
-        let rejection = Rejection()
         sec_protocol_options_set_verify_block(options, { _, secTrust, complete in
             let secTrust = sec_trust_copy_ref(secTrust).takeRetainedValue()
             guard let chain = SecTrustCopyCertificateChain(secTrust) as? [SecCertificate],
                   let leaf = chain.first else { return complete(false) }
-            if let change = trust.check(ServerCertificate(leaf), host: url.host, port: url.port) {
+            if let change = trust.check(ServerCertificate(leaf), host: host, port: port) {
                 rejection.change.withLock { $0 = change }
                 complete(false)
             } else {
                 complete(true)
             }
         }, queue)
-
-        connection = NWConnection(
-            host: NWEndpoint.Host(url.host), port: NWEndpoint.Port(rawValue: url.port)!,
-            using: NWParameters(tls: tls))
-        state = Mutex(State())
-        self.rejection = rejection
+        return tls
     }
 
     private final class Rejection: Sendable {
@@ -55,8 +71,8 @@ final class GeminiExchange: Sendable {
     }
     private let rejection: Rejection
 
-    /// Connects, checks the certificate, then sends the request.
-    func open() async throws {
+    /// Connects, checks the certificate if there is one, then sends the request.
+    func open(sending request: Data) async throws {
         try await guarded {
             try await withCheckedThrowingContinuation { continuation in
                 self.state.withLock { $0.opening = continuation }
@@ -67,7 +83,7 @@ final class GeminiExchange: Sendable {
         try await guarded {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
                 self.connection.send(
-                    content: Data((self.url.string + "\r\n").utf8),
+                    content: request,
                     completion: .contentProcessed { error in
                         if let error { continuation.resume(throwing: self.translate(error)) }
                         else { continuation.resume() }
@@ -78,7 +94,7 @@ final class GeminiExchange: Sendable {
 
     enum Chunk: Sendable {
         case data(Data)
-        /// `clean` is false when the server didn't end the TLS session properly.
+        /// `clean` is false when the server didn't end the connection properly.
         case end(clean: Bool)
     }
 
@@ -163,21 +179,21 @@ final class GeminiExchange: Sendable {
         if let change = rejection.change.withLock({ $0 }) { return .certificateChanged(change) }
         switch error {
         case .dns:
-            return .connection("The server “\(url.host)” can’t be found.")
+            return .connection("The server “\(host)” can’t be found.")
         case .posix(.ECONNREFUSED):
-            return .connection("“\(url.authority)” refused the connection.")
+            return .connection("“\(host)” refused the connection.")
         case .posix(.ETIMEDOUT):
             return .timedOut
         case .posix(.ENETDOWN), .posix(.ENETUNREACH), .posix(.EHOSTUNREACH):
-            return .connection("“\(url.host)” can’t be reached. Check your network connection.")
+            return .connection("“\(host)” can’t be reached. Check your network connection.")
         case .tls(errSSLPeerHandshakeFail):
             // Apple's TLS has no Ed25519 or ML-DSA support, and no setting to add it.
             return .connection("""
-                “\(url.host)” and this device have no security method in common. The server may use a \
+                “\(host)” and this device have no security method in common. The server may use a \
                 certificate type that Apple devices don’t support, such as Ed25519.
                 """)
         case .tls:
-            return .connection("A secure connection to “\(url.host)” couldn’t be set up. (\(error.localizedDescription))")
+            return .connection("A secure connection to “\(host)” couldn’t be set up. (\(error.localizedDescription))")
         default:
             return .connection(error.localizedDescription)
         }

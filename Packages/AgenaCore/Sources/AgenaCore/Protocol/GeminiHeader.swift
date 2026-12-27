@@ -51,6 +51,7 @@ public struct MIMEType: Equatable, Sendable {
     public let parameters: [String: String]
 
     public static let gemtext = MIMEType(type: "text", subtype: "gemini", parameters: [:])
+    public static let gopherMenu = MIMEType(type: "application", subtype: "gopher-menu", parameters: [:])
 
     init(type: String, subtype: String, parameters: [String: String]) {
         self.type = type
@@ -82,6 +83,7 @@ public struct MIMEType: Equatable, Sendable {
 
     public var essence: String { "\(type)/\(subtype)" }
     public var isText: Bool { type == "text" }
+    public var isGopherMenu: Bool { self == .gopherMenu }
     public var isGemtext: Bool { essence == "text/gemini" }
 
     private static let imageSubtypes: Set<String> = [

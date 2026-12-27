@@ -21,7 +21,7 @@ struct MacInteractionTests {
         try await pause()
     }
 
-    private func url(_ path: String) -> GeminiURL { try! GeminiURL("gemini://e.org\(path)") }
+    private func url(_ path: String) -> PageURL { try! PageURL("gemini://e.org\(path)") }
     private func pause(_ milliseconds: Int = 350) async throws {
         try await Task.sleep(for: .milliseconds(milliseconds))
     }

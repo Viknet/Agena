@@ -51,7 +51,7 @@ struct AddressTextField: UIViewRepresentable {
         let field = Field()
         field.delegate = context.coordinator
         field.addTarget(context.coordinator, action: #selector(Coordinator.textChanged), for: .editingChanged)
-        field.placeholder = String(localized: "Gemini address")
+        field.placeholder = String(localized: "Gemini or Gopher address")
         field.accessibilityLabel = String(localized: "Address")
         field.accessibilityIdentifier = "address"
         field.font = .preferredFont(forTextStyle: .body)
@@ -166,7 +166,7 @@ struct AddressTextField: NSViewRepresentable {
         field.focusRingType = .none
         field.cell?.isScrollable = true
         field.cell?.wraps = false
-        field.placeholderString = String(localized: "Gemini address")
+        field.placeholderString = String(localized: "Gemini or Gopher address")
         field.setAccessibilityLabel(String(localized: "Address"))
         field.setAccessibilityIdentifier("address")
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)

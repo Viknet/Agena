@@ -140,6 +140,9 @@ struct GemtextView: View {
             LinkRow(browser: browser, tab: tab, label: label ?? reference,
                     target: LinkTarget(reference, relativeTo: entry.url), openURL: openURL)
 
+        case .menuText(let text, let columns):
+            MenuText(text: text, columns: columns, size: textSize * 0.82)
+
         case .preformatted(let alt, let text):
             ScrollView(.horizontal) {
                 Text(verbatim: text)
@@ -158,6 +161,35 @@ struct GemtextView: View {
     }
 }
 
+/// Text of a Gopher menu. Its lines must not wrap, because they often form tables and drawings,
+/// so narrow screens get smaller letters.
+private struct MenuText: View {
+    let text: String
+    let columns: Int
+    let size: CGFloat
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            ForEach([1, 0.9, 0.8, 0.7, 0.65, 0.6, 0.55, 0.5, 0.45] as [CGFloat], id: \.self) { line(scale: $0) }
+        }
+        .environment(\.layoutDirection, .leftToRight)
+    }
+
+    private func line(scale: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // As wide as the widest line of the whole menu, so all its parts get the same size.
+            Text(verbatim: String(repeating: "0", count: columns))
+                .lineLimit(1)
+                .fixedSize()
+                .frame(height: 0)
+                .hidden()
+                .accessibilityHidden(true)
+            Text(verbatim: text).textSelection(.enabled)
+        }
+        .font(.system(size: size * scale, design: .monospaced))
+    }
+}
+
 private struct LinkRow: View {
     let browser: BrowserModel
     let tab: Tab
@@ -167,9 +199,26 @@ private struct LinkRow: View {
 
     private var isExternal: Bool { if case .external = target { true } else { false } }
 
+    private var symbol: String {
+        switch target {
+        case .external: "arrow.up.right"
+        // Gopher tells beforehand what a link leads to.
+        case .page(.gopher(let url)):
+            switch url.type {
+            case "1": "folder"
+            case "0": "doc.text"
+            case "7": "magnifyingglass"
+            case "g", "I", "p", ":": "photo"
+            case "h": "globe"
+            default: "arrow.down.circle"
+            }
+        default: "arrow.right"
+        }
+    }
+
     private var isUsable: Bool {
         switch target {
-        case .gemini: true
+        case .page: true
         case .external(let url): LinkTarget.isAllowedExternally(url)
         case nil: false
         }
@@ -178,9 +227,11 @@ private struct LinkRow: View {
     var body: some View {
         Button(action: open) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Image(systemName: isExternal ? "arrow.up.right" : "arrow.right")
+                Image(systemName: symbol)
                     .font(.caption.bold())
                     .foregroundStyle(.secondary)
+                    // Symbols differ in width, but labels should line up.
+                    .frame(minWidth: 16, alignment: .leading)
                     .accessibilityHidden(true)
                 Text(verbatim: label)
                     .foregroundStyle(isUsable ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
@@ -195,11 +246,11 @@ private struct LinkRow: View {
         .accessibilityAddTraits(.isLink)
         .accessibilityHint(isExternal ? "Opens in another app" : "")
         .onMiddleClick {
-            if case .gemini(let url) = target { browser.openInNewTab(url, select: false) }
+            if case .page(let url) = target { browser.openInNewTab(url, select: false) }
         }
         .contextMenu {
             if let target {
-                if case .gemini(let url) = target {
+                if case .page(let url) = target {
                     Button("Open", systemImage: "arrow.right") { tab.open(url) }
                     Button("Open in New Tab", systemImage: "plus.square.on.square") {
                         browser.openInNewTab(url, select: false)
@@ -215,7 +266,7 @@ private struct LinkRow: View {
 
     private func open() {
         guard let target else { return }
-        if case .gemini(let url) = target, isCommandPressed {
+        if case .page(let url) = target, isCommandPressed {
             browser.openInNewTab(url, select: false)
         } else {
             tab.follow(target) { openURL($0) }

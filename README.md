@@ -1,11 +1,12 @@
 # Agena
 
-A lightweight, native browser for the [Gemini protocol](https://geminiprotocol.net/docs/) on macOS, iOS and iPadOS. It is written in SwiftUI, uses no web views and has no third-party dependencies.
+A lightweight, native browser for the [Gemini protocol](https://geminiprotocol.net/docs/) and Gopher on macOS, iOS and iPadOS. It is written in SwiftUI, uses no web views and has no third-party dependencies.
 
 ## Features
 
 - Tabs that adapt to the width: a strip on Mac and iPad, a grid on iPhone. Open tabs are restored at launch. Swipe from the screen edges, or with two fingers on a Mac trackpad, for Back and Forward. On an iPhone, swiping the address bar sideways switches tabs. On a Mac, a middle click opens a link in a background tab or closes a tab.
 - Bookmarks, searchable history and address suggestions.
+- Gopher menus, texts, searches and files. An open lock marks these pages, because Gopher isn't encrypted.
 - Input prompts, redirects, images, and downloads with Save and Share.
 - Trust on first use: Agena remembers each server's certificate and stops before sending anything if it changes.
 - Answers to private prompts are never written to disk.

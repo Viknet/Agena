@@ -56,7 +56,7 @@ struct GeminiURLTests {
     ])
     func resolvesLinks(reference: String, expected: String) throws {
         let base = try GeminiURL("gemini://example.org/a/b?old")
-        #expect(LinkTarget(reference, relativeTo: base)?.string == expected)
+        #expect(LinkTarget(reference, relativeTo: .gemini(base))?.string == expected)
     }
 
     @Test func parent() throws {
@@ -189,7 +189,7 @@ struct TrustTests {
 
     @Test func bookmarks() throws {
         let file = JSONFile<[Bookmark]>(directory: temporaryDirectory(), name: "bookmarks")
-        let url = try GeminiURL("gemini://e.org/")
+        let url = try PageURL("gemini://e.org/")
         let bookmarks = Bookmarks(file: file)
         bookmarks.add(title: "E", url: url)
         bookmarks.add(title: "Again", url: url)
@@ -203,7 +203,7 @@ struct TrustTests {
         let file = JSONFile<[Visit]>(directory: temporaryDirectory(), name: "history")
         let history = History(file: file, limit: 2)
         for name in ["a", "b", "a", "c"] {
-            history.record(try GeminiURL("gemini://e.org/\(name)"), title: name.uppercased())
+            history.record(try PageURL("gemini://e.org/\(name)"), title: name.uppercased())
         }
         #expect(history.visits.map(\.title) == ["C", "A"])
         #expect(history.matching("/a").count == 1)
@@ -211,6 +211,16 @@ struct TrustTests {
         #expect(History(file: file).visits == history.visits)
         history.clear()
         #expect(History(file: file).visits.isEmpty)
+    }
+
+    /// Exactly what version 1.0 wrote.
+    @Test func filesFromFirstVersionStillLoad() throws {
+        let bookmarks = #"[{"id":"0B0E9C3B-6B7C-4B52-8B8A-3D8C4C1D2E3F","title":"A","url":"gemini:\/\/example.org\/a?b"}]"#
+        #expect(try JSONDecoder().decode([Bookmark].self, from: Data(bookmarks.utf8)).first?.url.string == "gemini://example.org/a?b")
+        let visits = #"[{"date":788000000.5,"title":"A","url":"gemini:\/\/example.org\/"}]"#
+        #expect(try JSONDecoder().decode([Visit].self, from: Data(visits.utf8)).count == 1)
+        let session = #"{"selected":0,"tabs":[{"entries":[{"title":"A","url":"gemini:\/\/example.org\/","scroll":{"block":3,"fraction":0.5}}],"index":0}]}"#
+        #expect(try JSONDecoder().decode(SessionSnapshot.self, from: Data(session.utf8)).tabs[0].entries[0].scroll?.block == 3)
     }
 }
 

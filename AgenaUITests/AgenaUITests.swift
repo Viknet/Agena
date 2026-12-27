@@ -93,6 +93,28 @@ final class AgenaUITests: XCTestCase {
         XCTAssert(app.staticTexts["2 Tabs"].waitForExistence(timeout: 5))
     }
 
+    func testGopher() {
+        app.launch()
+        type(address: "gopher.example\n")
+        let title = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Menu /'")).firstMatch
+        XCTAssert(title.waitForExistence(timeout: 5))
+        XCTAssertEqual(address.value as? String, "gopher://gopher.example/")
+        XCTAssert(app.images["Not encrypted"].exists)
+        XCTAssertLessThanOrEqual(title.frame.maxX, app.frame.maxX, "The menu should fit the screen")
+        capture("gopher")
+        app.buttons["Search"].firstMatch.tap()
+        let answer = app.descendants(matching: .any)["answer"].firstMatch
+        XCTAssert(answer.waitForExistence(timeout: 5))
+        answer.tap()
+        answer.typeText("cats")
+        app.buttons["Send"].tap()
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Results for cats'")).firstMatch
+            .waitForExistence(timeout: 5))
+        type(address: "demo.example/one\n")
+        XCTAssert(heading("Page /one").waitForExistence(timeout: 5))
+        XCTAssertFalse(app.images["Not encrypted"].exists)
+    }
+
     /// Back and Forward by swiping from the edges of the screen.
     func testHistorySwipes() {
         app.launch()

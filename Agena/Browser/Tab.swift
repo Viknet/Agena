@@ -48,7 +48,7 @@ struct Page {
 @Observable
 final class Entry: Identifiable {
     let id = UUID()
-    fileprivate(set) var url: GeminiURL
+    fileprivate(set) var url: PageURL
     fileprivate(set) var title: String
     fileprivate(set) var page: Page?
     /// The query answers a sensitive prompt, so it is never shown or stored.
@@ -56,44 +56,43 @@ final class Entry: Identifiable {
     /// Views read this only when they appear. Nil means the top of the page.
     @ObservationIgnored var scroll: ScrollAnchor?
 
-    fileprivate init(url: GeminiURL, title: String? = nil, isSensitive: Bool = false, scroll: ScrollAnchor? = nil) {
+    fileprivate init(url: PageURL, title: String? = nil, isSensitive: Bool = false, scroll: ScrollAnchor? = nil) {
         self.url = url
         self.title = title ?? Self.fallbackTitle(url)
         self.isSensitive = isSensitive
         self.scroll = scroll
     }
 
-    var displayURL: GeminiURL { isSensitive ? url.withoutQuery : url }
+    var displayURL: PageURL { isSensitive ? url.withoutQuery : url }
 
     /// File name to suggest when saving.
     var fileName: String {
-        let name = (url.path.split(separator: "/").last.map(String.init)?.removingPercentEncoding ?? "")
+        let name = (url.lastComponent ?? "")
             .replacing("/", with: "-").replacing("\0", with: "")
             .trimmingCharacters(in: CharacterSet(charactersIn: ". "))
         if name.isEmpty { return url.host }
         return name.utf8.count > 200 ? String(name.suffix(50)) : name
     }
 
-    fileprivate static func fallbackTitle(_ url: GeminiURL) -> String {
-        guard let last = url.path.split(separator: "/").last else { return url.host }
-        return String(last).removingPercentEncoding ?? String(last)
+    fileprivate static func fallbackTitle(_ url: PageURL) -> String {
+        url.lastComponent ?? url.host
     }
 }
 
 /// Fetches an address, reporting the bytes received so far.
-typealias PageLoad = @Sendable (GeminiURL, @escaping @Sendable (Int) -> Void) async throws -> LoadOutcome
+typealias PageLoad = @Sendable (PageURL, @escaping @Sendable (Int) -> Void) async throws -> LoadOutcome
 
 @Observable
 final class Tab: Identifiable {
     /// A question from the server. It owns the typed answer, so a layout change keeps it.
     @Observable
     final class Prompt: Identifiable {
-        let url: GeminiURL
+        let url: PageURL
         let message: String
         let isSensitive: Bool
         var answer = ""
 
-        init(url: GeminiURL, message: String, isSensitive: Bool) {
+        init(url: PageURL, message: String, isSensitive: Bool) {
             self.url = url
             self.message = message
             self.isSensitive = isSensitive
@@ -107,11 +106,11 @@ final class Tab: Identifiable {
     private(set) var index = -1
     private(set) var isLoading = false
     /// The address being loaded, without a sensitive answer.
-    private(set) var pendingURL: GeminiURL?
+    private(set) var pendingURL: PageURL?
     private(set) var bytesReceived = 0
     var showsSource = false
     var prompt: Prompt?
-    /// A link or redirect that would open another app, waiting for confirmation.
+    /// A link or redirect that leaves the page's protocol or the app, waiting for confirmation.
     var externalURL: URL?
 
     @ObservationIgnored private let fetch: PageLoad
@@ -138,7 +137,7 @@ final class Tab: Identifiable {
     var current: Entry? { entries.indices.contains(index) ? entries[index] : nil }
     var title: String { current?.title ?? pendingURL?.host ?? "New Tab" }
     /// What the address field shows: the page on its way, or else the current one.
-    var displayedURL: GeminiURL? { pendingURL ?? current?.displayURL }
+    var displayedURL: PageURL? { pendingURL ?? current?.displayURL }
     var canGoBack: Bool { index > 0 }
     var canGoForward: Bool { index + 1 < entries.count }
 
@@ -150,14 +149,14 @@ final class Tab: Identifiable {
 
     // MARK: Navigation
 
-    func open(_ url: GeminiURL, isSensitive: Bool = false) {
+    func open(_ url: PageURL, isSensitive: Bool = false) {
         let repeatsSecret = current.map { $0.isSensitive && $0.url == url } ?? false
         load(url, isSensitive: isSensitive || repeatsSecret, into: nil)
     }
 
     func follow(_ target: LinkTarget, openExternally: (URL) -> Void) {
         switch target {
-        case .gemini(let url): open(url)
+        case .page(let url): open(url)
         case .external(let url):
             guard LinkTarget.isAllowedExternally(url) else { return }
             if LinkTarget.needsConfirmation(url) { externalURL = url } else { openExternally(url) }
@@ -202,7 +201,7 @@ final class Tab: Identifiable {
 
     // MARK: Loading
 
-    private func load(_ url: GeminiURL, isSensitive: Bool, into entry: Entry?) {
+    private func load(_ url: PageURL, isSensitive: Bool, into entry: Entry?) {
         stop()
         isLoading = true
         pendingURL = isSensitive ? url.withoutQuery : url
@@ -247,7 +246,7 @@ final class Tab: Identifiable {
         if isLoading { bytesReceived = max(bytesReceived, bytes) }
     }
 
-    private func show(_ page: Page, url: GeminiURL, isSensitive: Bool, into existing: Entry?) async {
+    private func show(_ page: Page, url: PageURL, isSensitive: Bool, into existing: Entry?) async {
         guard !Task.isCancelled else { return }
         let entry = existing ?? Entry(url: url)
         entry.url = url
@@ -271,7 +270,7 @@ final class Tab: Identifiable {
         }
     }
 
-    private static func title(_ page: Page, url: GeminiURL) -> String {
+    private static func title(_ page: Page, url: PageURL) -> String {
         if case .gemtext(let document) = page.body, let title = document.title { return title }
         return Entry.fallbackTitle(url)
     }
@@ -279,7 +278,8 @@ final class Tab: Identifiable {
     @concurrent
     private static func decode(_ data: Data, type: MIMEType) async throws -> (String, GemtextDocument?) {
         let text = try type.decode(data)
-        return (text, type.isGemtext ? GemtextDocument(text) : nil)
+        let document = type.isGemtext ? GemtextDocument(text) : type.isGopherMenu ? GopherMenu.document(text) : nil
+        return (text, document)
     }
 
     private static func page(_ content: LoadedContent) async -> Page {

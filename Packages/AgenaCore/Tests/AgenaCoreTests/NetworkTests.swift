@@ -21,11 +21,16 @@ final class TestServer: Sendable {
     }
     var requests: [String] { log.requests.withLock { $0 } }
 
-    init(port: UInt16 = 0, respond: @escaping @Sendable (String) -> Reply) async throws {
-        let options = NWProtocolTLS.Options()
-        sec_protocol_options_set_local_identity(
-            options.securityProtocolOptions, sec_identity_create(try Self.makeIdentity())!)
-        let parameters = NWParameters(tls: options)
+    init(port: UInt16 = 0, isEncrypted: Bool = true, respond: @escaping @Sendable (String) -> Reply) async throws {
+        let parameters: NWParameters
+        if isEncrypted {
+            let options = NWProtocolTLS.Options()
+            sec_protocol_options_set_local_identity(
+                options.securityProtocolOptions, sec_identity_create(try Self.makeIdentity())!)
+            parameters = NWParameters(tls: options)
+        } else {
+            parameters = .tcp
+        }
         parameters.allowLocalEndpointReuse = true
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .init(rawValue: port)!)
         listener = try NWListener(using: parameters)
@@ -176,7 +181,7 @@ struct NetworkTests {
                 : .init(chunks: ["30 /new\r\n"])
         }
         let page = try content(try await loader().load(try url(server, "/old?secret")))
-        #expect(page.url == (try url(server, "/new")))
+        #expect(page.url == .gemini(try url(server, "/new")))
     }
 
     @Test func limitsRedirects() async throws {

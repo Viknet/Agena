@@ -16,6 +16,19 @@ enum DemoContent {
         else { return nil }
         let directory = FileManager.default.temporaryDirectory.appending(path: "AgenaDemo-\(name)")
         return BrowserModel(directory: directory) { url, _ in
+            if !url.isEncrypted {
+                if url.path == "/7/find", url.query == nil {
+                    return .input(url: url, prompt: "Search the demo", isSensitive: false)
+                }
+                let title = url.query.map { "Results for \($0)" } ?? "Menu \(url.path)"
+                let lines = ["i\(title)", "i", "i" + String(repeating: "=", count: 70),
+                             "i  Name                     Size    Date          Type",
+                             "1A folder\t/folder\t\(url.host)\t70", "0A text\t/text\t\(url.host)\t70",
+                             "7Search\t/find\t\(url.host)\t70", "IA picture\t/a.png\t\(url.host)\t70",
+                             "9A file\t/a.zip\t\(url.host)\t70", "hThe web\tURL:https://example.org\t\(url.host)\t70"]
+                return .content(LoadedContent(
+                    url: url, type: .gopherMenu, body: .text(Data(lines.joined(separator: "\n").utf8))))
+            }
             if url.path == "/ask", url.query == nil {
                 return .input(url: url, prompt: "What is your name?", isSensitive: false)
             }

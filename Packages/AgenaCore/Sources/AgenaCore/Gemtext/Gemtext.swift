@@ -18,6 +18,9 @@ public enum GemtextBlock: Equatable, Sendable {
     case list([String])
     case quote(String)
     case preformatted(alt: String?, String)
+    /// Text of a Gopher menu, drawn for a terminal. The width in characters is that of the whole
+    /// menu, so that all its parts get the same size.
+    case menuText(String, columns: Int)
 }
 
 public struct GemtextDocument: Equatable, Sendable {
@@ -27,6 +30,11 @@ public struct GemtextDocument: Equatable, Sendable {
     public init(_ source: String) {
         self.source = source
         blocks = Gemtext.group(Gemtext.parse(source))
+    }
+
+    init(source: String, blocks: [GemtextBlock]) {
+        self.source = source
+        self.blocks = blocks
     }
 
     /// The first heading, used as the page title.
