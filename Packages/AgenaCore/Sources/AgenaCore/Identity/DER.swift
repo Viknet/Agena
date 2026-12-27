@@ -7,7 +7,12 @@ enum DER {
         if content.count < 0x80 {
             length.append(UInt8(content.count))
         } else {
-            let bytes = withUnsafeBytes(of: content.count.bigEndian) { $0.drop { $0 == 0 } }
+            var bytes: [UInt8] = []
+            var rest = content.count
+            while rest > 0 {
+                bytes.insert(UInt8(rest & 0xFF), at: 0)
+                rest >>= 8
+            }
             length.append(0x80 | UInt8(bytes.count))
             length.append(contentsOf: bytes)
         }

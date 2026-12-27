@@ -13,13 +13,15 @@ public protocol CloudStore: AnyObject {
 
 /// iCloud's key-value storage. Works offline, and sends changes when it can.
 public final class ICloudStore: CloudStore {
-    private let store = NSUbiquitousKeyValueStore.default
+    private lazy var store = NSUbiquitousKeyValueStore.default
     private var observer: (any NSObjectProtocol)?
     public var didChange: (() -> Void)?
 
     /// Nil when the app was built without an Apple developer account, which iCloud needs.
     public init?() {
-        guard store.synchronize() else { return nil }
+        // Without the entitlement the system logs an error as soon as the store is touched.
+        guard Bundle.main.object(forInfoDictionaryKey: "AgenaUsesICloud") as? String == "YES",
+              store.synchronize() else { return nil }
         observer = NotificationCenter.default.addObserver(
             forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification, object: store, queue: .main
         ) { [weak self] _ in

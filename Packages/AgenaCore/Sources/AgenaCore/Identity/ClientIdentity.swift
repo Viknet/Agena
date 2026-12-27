@@ -59,6 +59,8 @@ public struct ClientIdentity: Codable, Hashable, Identifiable, Sendable {
         let key = P256.Signing.PrivateKey()
         self.init(name: name, certificate: try CertificateBuilder.selfSigned(name: name, key: key),
                   key: key.x963Representation, keyKind: .ec)
+        // Better no certificate than one that fails later, when a site already knows it.
+        guard makeSecIdentity() != nil else { throw IdentityFileError.creationFailed }
     }
 
     /// The narrowest of its places that covers the address.

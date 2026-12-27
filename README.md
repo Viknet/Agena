@@ -18,6 +18,7 @@ Requires Xcode 27.1 or later, and runs on macOS 26, iOS 26 and iPadOS 26 or late
 
 ```sh
 swift test --package-path Packages/AgenaCore     # protocol, gemtext, trust, storage
+swift test --package-path Packages/AgenaCore -c release -Xswiftc -enable-testing   # the same, optimized
 xcodebuild -scheme Agena -destination platform=macOS -only-testing:AgenaTests test
 xcodebuild -scheme AgenaUITests -destination 'platform=iOS Simulator,name=iPhone Duo' test
 ```

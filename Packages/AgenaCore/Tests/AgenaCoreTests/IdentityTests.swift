@@ -73,6 +73,13 @@ struct IdentityTests {
         #expect(throws: IdentityFileError.encrypted) { try ClientIdentity(pem: start + locked, name: "") }
     }
 
+    @Test(arguments: [0, 1, 127, 128, 255, 256, 65_535, 65_536])
+    func lengthsAreEncodedCorrectly(count: Int) throws {
+        let content = Data(repeating: 7, count: count)
+        let element = try #require(DER.read(DER.element(0x04, content) + [1, 2]))
+        #expect(element.tag == 0x04 && element.content == content && element.rest == Data([1, 2]))
+    }
+
     @Test func scopes() throws {
         let scope = IdentityScope(try GeminiURL("gemini://example.org/a/b"))
         for inside in ["/a/b", "/a/b/", "/a/b/c?q"] {

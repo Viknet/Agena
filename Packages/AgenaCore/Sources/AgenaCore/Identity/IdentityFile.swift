@@ -3,7 +3,7 @@ import Foundation
 import Security
 
 public enum IdentityFileError: LocalizedError, Equatable {
-    case noCertificate, noKey, encrypted, unsupportedKey, mismatch, alreadyExists
+    case noCertificate, noKey, encrypted, unsupportedKey, mismatch, alreadyExists, creationFailed
 
     public var errorDescription: String? {
         switch self {
@@ -12,6 +12,7 @@ public enum IdentityFileError: LocalizedError, Equatable {
         case .encrypted: "The private key is protected with a password. Remove the password first."
         case .unsupportedKey: "Apple devices don’t support this kind of key. They support RSA and the common (NIST) elliptic curves, given by name."
         case .mismatch: "The private key doesn’t belong to the certificate."
+        case .creationFailed: "The certificate couldn’t be created."
         case .alreadyExists: "You already have this certificate."
         }
     }
