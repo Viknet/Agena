@@ -93,6 +93,40 @@ final class AgenaUITests: XCTestCase {
         XCTAssert(app.staticTexts["2 Tabs"].waitForExistence(timeout: 5))
     }
 
+    /// Back and Forward by swiping from the edges of the screen.
+    func testHistorySwipes() {
+        app.launch()
+        type(address: "demo.example/one\n")
+        XCTAssert(heading("Page /one").waitForExistence(timeout: 5))
+        edgeSwipe(fromLeft: true)
+        edgeSwipe(fromLeft: false)
+        XCTAssert(heading("Page /one").isHittable, "There is nowhere to go")
+
+        app.buttons["Second page"].firstMatch.tap()
+        XCTAssert(heading("Page /two").waitForExistence(timeout: 5))
+        edgeSwipe(fromLeft: true, distance: 0.2, hold: 0.5)
+        XCTAssert(heading("Page /two").isHittable, "A short swipe should spring back")
+        XCTAssertFalse(app.buttons["Forward"].firstMatch.isEnabled)
+
+        // Over the block that scrolls sideways, the edge still belongs to Back.
+        let block = app.descendants(matching: .any)["Wide"].firstMatch
+        edgeSwipe(fromLeft: true, height: block.frame.midY / app.frame.height, hold: 3)
+        XCTAssert(heading("Page /one").waitForExistence(timeout: 5))
+        XCTAssert(app.buttons["Forward"].firstMatch.isEnabled)
+        edgeSwipe(fromLeft: false)
+        XCTAssert(heading("Page /two").waitForExistence(timeout: 5))
+        XCTAssert(app.buttons["Back"].firstMatch.isEnabled)
+        XCTAssertFalse(app.buttons["Forward"].firstMatch.isEnabled)
+    }
+
+    private func edgeSwipe(fromLeft: Bool, height: CGFloat = 0.5, distance: CGFloat = 0.7, hold: TimeInterval = 0) {
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: fromLeft ? 0 : 1, dy: height))
+            .withOffset(CGVector(dx: fromLeft ? 1 : -1, dy: 0))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: fromLeft ? distance : 1 - distance, dy: height))
+        edge.press(forDuration: 0.05, thenDragTo: end, withVelocity: .default, thenHoldForDuration: hold)
+        sleep(1)
+    }
+
     /// The bottom address bar of narrow screens: ways to cancel typing, and swiping between tabs.
     func testCompactAddressBar() throws {
         app.launch()

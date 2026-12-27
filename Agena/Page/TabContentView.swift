@@ -8,29 +8,56 @@ struct TabContentView: View {
 
     var body: some View {
         Group {
-            if let entry = tab.current {
-                if let page = entry.page {
-                    content(page, entry: entry).id(entry.id)
-                } else if tab.isLoading {
-                    loading
-                } else {
-                    // A restored page whose load was stopped or whose prompt was cancelled.
-                    ContentUnavailableView {
-                        Label("Page Not Loaded", systemImage: "doc")
-                    } actions: {
-                        Button("Load Page") { tab.reload() }.buttonStyle(.bordered)
-                    }
-                }
+            if tab.current != nil {
+                HistoryPages(browser: browser, tab: tab)
             } else if tab.isLoading {
-                loading
+                LoadingPage(tab: tab)
             } else {
                 StartView(browser: browser)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .top) { LoadingBar(isLoading: tab.isLoading) }
+    }
+}
+
+private struct LoadingPage: View {
+    let tab: Tab
+
+    var body: some View {
+        // The loading bar shows progress. A size appears only for something large.
+        Text(verbatim: tab.bytesReceived > 100_000
+             ? tab.bytesReceived.formatted(.byteCount(style: .file)) : "")
+            .monospacedDigit().foregroundStyle(.secondary)
+    }
+}
+
+/// One page of a tab's history: the current one, or its neighbour during a swipe.
+struct EntryPage: View {
+    let browser: BrowserModel
+    let tab: Tab
+    let entry: Entry
+
+    var body: some View {
+        Group {
+            if let page = entry.page {
+                content(page)
+            } else if entry !== tab.current {
+                Text(verbatim: entry.title).foregroundStyle(.secondary)
+            } else if tab.isLoading {
+                LoadingPage(tab: tab)
+            } else {
+                // A restored page whose load was stopped or whose prompt was cancelled.
+                ContentUnavailableView {
+                    Label("Page Not Loaded", systemImage: "doc")
+                } actions: {
+                    Button("Load Page") { tab.reload() }.buttonStyle(.bordered)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .safeAreaInset(edge: .top, spacing: 0) {
-            if tab.current?.page?.isPossiblyIncomplete == true {
+            if entry.page?.isPossiblyIncomplete == true {
                 Label("The connection ended early. Part of this page may be missing.",
                       systemImage: "exclamationmark.triangle")
                     .font(.callout)
@@ -41,15 +68,8 @@ struct TabContentView: View {
         }
     }
 
-    private var loading: some View {
-        // The loading bar shows progress. A size appears only for something large.
-        Text(verbatim: tab.bytesReceived > 100_000
-             ? tab.bytesReceived.formatted(.byteCount(style: .file)) : "")
-            .monospacedDigit().foregroundStyle(.secondary)
-    }
-
-    @ViewBuilder private func content(_ page: Page, entry: Entry) -> some View {
-        if tab.showsSource, let source = page.source {
+    @ViewBuilder private func content(_ page: Page) -> some View {
+        if tab.showsSource, entry === tab.current, let source = page.source {
             PlainTextView(text: source)
         } else {
             switch page.body {

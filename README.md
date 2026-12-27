@@ -4,7 +4,7 @@ A lightweight, native browser for the [Gemini protocol](https://geminiprotocol.n
 
 ## Features
 
-- Tabs that adapt to the width: a strip on Mac and iPad, a grid on iPhone. Open tabs are restored at launch. On an iPhone, swiping the address bar sideways switches tabs. On a Mac, a middle click opens a link in a background tab or closes a tab.
+- Tabs that adapt to the width: a strip on Mac and iPad, a grid on iPhone. Open tabs are restored at launch. Swipe from the screen edges, or with two fingers on a Mac trackpad, for Back and Forward. On an iPhone, swiping the address bar sideways switches tabs. On a Mac, a middle click opens a link in a background tab or closes a tab.
 - Bookmarks, searchable history and address suggestions.
 - Input prompts, redirects, images, and downloads with Save and Share.
 - Trust on first use: Agena remembers each server's certificate and stops before sending anything if it changes.

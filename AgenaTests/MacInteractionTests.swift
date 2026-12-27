@@ -96,6 +96,53 @@ struct MacInteractionTests {
         #expect(browser.tabs.count == 1 && browser.addressDraft == nil)
     }
 
+    /// Two fingers on a trackpad, as a series of scroll events. The system takes the distance
+    /// from the first one, because the rest normally comes from the trackpad itself.
+    private func trackpadSwipe(dx: Double, steps: Int = 12) async throws {
+        let content = try #require(window.contentView)
+        // Below the block that scrolls sideways.
+        let location = NSPoint(x: content.bounds.midX, y: content.bounds.height * 0.3)
+        for step in 0...steps + 1 {
+            let isEnd = step > steps
+            // Scroll events made from scratch have no window, so turn a mouse event into one.
+            let mouse = try #require(NSEvent.mouseEvent(
+                with: .mouseMoved, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
+            let event = try #require(mouse.cgEvent)
+            event.type = .scrollWheel
+            event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+            let delta = isEnd ? 0 : dx
+            event.setDoubleValueField(.scrollWheelEventPointDeltaAxis2, value: delta)
+            event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis2, value: delta / 10)
+            // Began, changed, ended.
+            event.setIntegerValueField(.scrollWheelEventScrollPhase, value: step == 0 ? 1 : isEnd ? 4 : 2)
+            let scroll = try #require(NSEvent(cgEvent: event))
+            try #require(scroll.window === window)
+            NSApp.postEvent(scroll, atStart: false)
+            try await pause(16)
+        }
+        try await pause(1200)
+    }
+
+    @Test func trackpadSwipesGoBackAndForward() async throws {
+        // Turns on the system's "Swipe between pages" setting for this process only.
+        var arguments = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+        arguments["AppleEnableSwipeNavigateWithScrolls"] = true
+        UserDefaults.standard.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+        try #require(NSEvent.isSwipeTrackingFromScrollEventsEnabled)
+        let tab = browser.selectedTab
+        try await trackpadSwipe(dx: 700)
+        #expect(tab.current?.url == url("/one"), "There is nowhere to go")
+        try await open("/two")
+        try await pause()
+        try await trackpadSwipe(dx: 40)
+        #expect(tab.current?.url == url("/two"), "A short swipe should spring back")
+        try await trackpadSwipe(dx: 700)
+        #expect(tab.current?.url == url("/one"))
+        try await trackpadSwipe(dx: -700)
+        #expect(tab.current?.url == url("/two"))
+    }
+
     @Test func middleClickOpensLinksAndClosesTabs() async throws {
         let selected = browser.selectedTab
         let link = try #require(views(named: "ClickView").first)

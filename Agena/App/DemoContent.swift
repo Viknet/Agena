@@ -21,7 +21,7 @@ enum DemoContent {
             }
             let answer = url.query?.removingPercentEncoding.map { "Hello, \($0).\n" } ?? ""
             let body = (1...60).map { "Paragraph \($0). " + String(repeating: "Lorem ipsum dolor sit amet. ", count: 8) }
-            let page = "# Page \(url.path)\n\(answer)=> /ask Ask me\n=> /two Second page\n"
+            let page = "# Page \(url.path)\n\(answer)=> /ask Ask me\n=> /two Second page\n```Wide\n\(String(repeating: "wide ", count: 60))\n```\n"
                 + body.joined(separator: "\n=> /two More\n")
             return .content(LoadedContent(url: url, type: .gemtext, body: .text(Data(page.utf8))))
         }

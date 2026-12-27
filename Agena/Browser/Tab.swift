@@ -142,6 +142,12 @@ final class Tab: Identifiable {
     var canGoBack: Bool { index > 0 }
     var canGoForward: Bool { index + 1 < entries.count }
 
+    /// The page that Back or Forward leads to.
+    func neighbour(_ direction: HistoryDirection) -> Entry? {
+        let position = direction == .back ? index - 1 : index + 1
+        return entries.indices.contains(position) ? entries[position] : nil
+    }
+
     // MARK: Navigation
 
     func open(_ url: GeminiURL, isSensitive: Bool = false) {
