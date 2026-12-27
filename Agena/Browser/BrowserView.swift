@@ -15,9 +15,10 @@ struct BrowserView: View {
         NavigationStack {
             TabContentView(browser: browser, tab: tab)
                 .id(tab.id)
-                .scrollDismissesKeyboard(.immediately)
                 #if os(iOS)
-                // The system sometimes hides the keyboard only for the length of the movement.
+                // Scrolling the page ends typing. The system's own way, `.immediately`, cuts off the
+                // keyboard's animation, and sometimes brings the keyboard back afterwards.
+                .scrollDismissesKeyboard(.never)
                 .onScrollPhaseChange { _, phase in
                     if phase == .interacting, browser.addressDraft != nil { browser.addressDraft = nil }
                 }
