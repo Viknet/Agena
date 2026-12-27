@@ -16,6 +16,12 @@ struct BrowserView: View {
             TabContentView(browser: browser, tab: tab)
                 .id(tab.id)
                 .scrollDismissesKeyboard(.immediately)
+                #if os(iOS)
+                // The system sometimes hides the keyboard only for the length of the movement.
+                .onScrollPhaseChange { _, phase in
+                    if phase == .interacting, browser.addressDraft != nil { browser.addressDraft = nil }
+                }
+                #endif
                 .safeAreaInset(edge: .top, spacing: 0) {
                     if presentation == .strip, browser.tabs.count > 1 { TabStrip(browser: browser) }
                 }

@@ -1,0 +1,10 @@
+// Signing. These defaults build and run on any Mac without a developer account, and without
+// iCloud: bookmarks stay on the device, and certificates in the Mac's own keychain.
+CODE_SIGN_STYLE = Automatic
+CODE_SIGN_IDENTITY[sdk=macosx*] = -
+AGENA_USES_ICLOUD = NO
+AGENA_MAC_ENTITLEMENTS = Config/Agena-Local.entitlements
+AGENA_IOS_ENTITLEMENTS =
+
+// Your own settings, which Git ignores. See "Signing and iCloud" in the README.
+#include? "Local.xcconfig"

@@ -23,6 +23,20 @@ xcodebuild -scheme Agena -destination platform=macOS -only-testing:AgenaTests te
 xcodebuild -scheme AgenaUITests -destination 'platform=iOS Simulator,name=iPhone Duo' test
 ```
 
+### Signing and iCloud
+
+The Mac app builds and runs without a developer account or any changes. iCloud is off then: bookmarks stay on the Mac, and certificates in its own keychain. To run on an iPhone or iPad, choose your own team and bundle identifier in Xcode.
+
+Syncing needs a paid Apple developer account and a bundle identifier of your own with the iCloud capability. Put your settings in `Config/Local.xcconfig`, which Git ignores:
+
+```
+DEVELOPMENT_TEAM = YOURTEAMID
+CODE_SIGN_IDENTITY[sdk=macosx*] = Apple Development
+AGENA_USES_ICLOUD = YES
+AGENA_MAC_ENTITLEMENTS = Config/Agena.entitlements
+AGENA_IOS_ENTITLEMENTS = Config/Agena-iOS.entitlements
+```
+
 ## Layout
 
 | Path | Contents |
