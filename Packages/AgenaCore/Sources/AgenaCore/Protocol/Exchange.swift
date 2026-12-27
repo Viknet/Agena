@@ -9,7 +9,7 @@ import Synchronization
 /// instead of filling memory.
 final class Exchange: Sendable {
     enum Security {
-        case tls(TrustStore)
+        case tls(TrustStore, identity: Credential?)
         /// Gopher sends everything in the clear.
         case none
     }
@@ -20,6 +20,17 @@ final class Exchange: Sendable {
         var isFinished = false
     }
 
+    /// A client certificate to present during the handshake.
+    struct Credential {
+        let identity: SecIdentity
+        /// TLS 1.2 sends certificates in the clear, so it needs the user's consent.
+        let allowsOldEncryption: Bool
+        /// Where the certificate is going, for the question to the user.
+        let url: GeminiURL
+    }
+
+    /// Set when the certificate must not travel over TLS 1.2.
+    private let strictURL: GeminiURL?
     private let host: String
     private let port: UInt16
     private let connection: NWConnection
@@ -33,9 +44,15 @@ final class Exchange: Sendable {
         self.idleTimeout = idleTimeout
         let rejection = Rejection()
         self.rejection = rejection
+        strictURL = if case .tls(_, let credential?) = security, !credential.allowsOldEncryption {
+            credential.url
+        } else {
+            nil
+        }
         let parameters = switch security {
-        case .tls(let trust):
-            NWParameters(tls: Self.tls(host: host, port: port, trust: trust, rejection: rejection, queue: queue))
+        case .tls(let trust, let credential):
+            NWParameters(tls: Self.tls(host: host, port: port, trust: trust, credential: credential,
+                                       rejection: rejection, queue: queue))
         case .none:
             NWParameters.tcp
         }
@@ -45,11 +62,16 @@ final class Exchange: Sendable {
     }
 
     private static func tls(
-        host: String, port: UInt16, trust: TrustStore, rejection: Rejection, queue: DispatchQueue
+        host: String, port: UInt16, trust: TrustStore, credential: Credential?,
+        rejection: Rejection, queue: DispatchQueue
     ) -> NWProtocolTLS.Options {
         let tls = NWProtocolTLS.Options()
         let options = tls.securityProtocolOptions
-        sec_protocol_options_set_min_tls_protocol_version(options, .TLSv12)
+        let needsTLS13 = credential.map { !$0.allowsOldEncryption } ?? false
+        sec_protocol_options_set_min_tls_protocol_version(options, needsTLS13 ? .TLSv13 : .TLSv12)
+        if let credential, let identity = sec_identity_create(credential.identity) {
+            sec_protocol_options_set_local_identity(options, identity)
+        }
         // A resumed session would skip the certificate check.
         sec_protocol_options_set_tls_resumption_enabled(options, false)
         sec_protocol_options_set_verify_block(options, { _, secTrust, complete in
@@ -186,6 +208,8 @@ final class Exchange: Sendable {
             return .timedOut
         case .posix(.ENETDOWN), .posix(.ENETUNREACH), .posix(.EHOSTUNREACH):
             return .connection("“\(host)” can’t be reached. Check your network connection.")
+        case .tls(errSSLPeerProtocolVersion) where strictURL != nil, .tls(errSSLNegotiation) where strictURL != nil:
+            return .identityNeedsOldEncryption(strictURL!)
         case .tls(errSSLPeerHandshakeFail):
             // Apple's TLS has no Ed25519 or ML-DSA support, and no setting to add it.
             return .connection("""

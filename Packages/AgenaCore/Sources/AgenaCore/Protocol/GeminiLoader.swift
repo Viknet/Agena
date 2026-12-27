@@ -34,6 +34,8 @@ public struct GeminiLoader: Sendable {
     public static let maximumRedirects = 5
 
     public let trust: TrustStore
+    /// Finds the certificate that the user chose for an address, if any.
+    public var identity: @Sendable (GeminiURL) -> ClientIdentity? = { _ in nil }
     public var idleTimeout: Duration = .seconds(30)
     public var memoryLimit = 20_000_000
 
@@ -45,8 +47,10 @@ public struct GeminiLoader: Sendable {
     ) async throws -> LoadOutcome {
         var url = url
         for _ in 0...Self.maximumRedirects {
+            // Looked up again after every redirect, so a certificate never leaves its place.
             let exchange = Exchange(
-                host: url.host, port: url.port, security: .tls(trust), idleTimeout: idleTimeout)
+                host: url.host, port: url.port, security: .tls(trust, identity: try credential(for: url)),
+                idleTimeout: idleTimeout)
             defer { exchange.close() }
             try await exchange.open(sending: Data((url.string + "\r\n").utf8))
             var (header, rest) = try await readHeader(exchange)
@@ -74,11 +78,23 @@ public struct GeminiLoader: Sendable {
                     }
                     return .externalRedirect(external)
                 }
-            case .temporaryFailure, .permanentFailure, .certificateRequired:
+            case .certificateRequired:
+                throw GeminiError.identity(url, status: header.status, message: header.meta)
+            case .temporaryFailure, .permanentFailure:
                 throw GeminiError.server(status: header.status, message: header.meta)
             }
         }
         throw GeminiError.tooManyRedirects
+    }
+
+    private func credential(for url: GeminiURL) throws -> Exchange.Credential? {
+        guard let identity = identity(url) else { return nil }
+        guard let secIdentity = identity.makeSecIdentity() else {
+            throw GeminiError.connection("The certificate “\(identity.name)” can’t be used on this device.")
+        }
+        return Exchange.Credential(
+            identity: secIdentity,
+            allowsOldEncryption: identity.scope(for: url)?.allowsOldEncryption ?? false, url: url)
     }
 
     private func readHeader(_ exchange: Exchange) async throws -> (GeminiHeader, Data) {

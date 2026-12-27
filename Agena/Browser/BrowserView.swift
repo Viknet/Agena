@@ -43,6 +43,7 @@ struct BrowserView: View {
         .onOpenURL { browser.openFromSystem($0) }
         .sheet(isPresented: $browser.showsOverview) { TabOverview(browser: browser) }
         .sheet(isPresented: $browser.showsLibrary) { LibraryView(browser: browser) }
+        .sheet(item: $browser.identityRequest) { IdentityChooser(browser: browser, request: $0) }
         .sheet(item: $tab.prompt) { PromptView(tab: tab, prompt: $0) }
         .alert(leavesApp ? "Open in Another App?" : "Leave This Site?", isPresented: .init(
             get: { tab.externalURL != nil }, set: { if !$0 { tab.externalURL = nil } }
@@ -143,6 +144,9 @@ struct PageMenu: View {
                 Button("Copy Address", systemImage: "doc.on.doc") {
                     Pasteboard.copy(entry.displayURL.string)
                 }
+            }
+            if let url = browser.identityURL {
+                Button("Certificate…", systemImage: "person.crop.circle") { browser.chooseIdentity(for: url) }
             }
             Divider()
             if let parent = tab.current?.url.parent {

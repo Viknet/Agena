@@ -34,6 +34,13 @@ struct AddressField: View {
                     .help("Gopher pages aren’t encrypted")
                     .accessibilityLabel("Not encrypted")
             }
+            if !isFocused, let url = browser.identityURL, let identity = browser.identities.identity(for: .gemini(url)) {
+                Button("Certificate: \(identity.name)", systemImage: "person.crop.circle.fill") {
+                    browser.chooseIdentity(for: url)
+                }
+                .foregroundStyle(.tint)
+                .help("This site gets your certificate “\(identity.name)”")
+            }
             AddressTextField(
                 text: text, isFocused: $isFocused, isInvalid: isInvalid, showsClearButton: isCompact,
                 selectsAll: browser.addressDraft ?? pageAddress == pageAddress, onSubmit: submit)

@@ -177,9 +177,17 @@ struct FailurePage: View {
         if case .certificateChanged(let change) = error { change } else { nil }
     }
 
+    private var symbol: String {
+        switch error {
+        case .certificateChanged: "lock.trianglebadge.exclamationmark"
+        case .identity, .identityNeedsOldEncryption: "person.crop.circle.badge.questionmark"
+        default: "exclamationmark.circle"
+        }
+    }
+
     var body: some View {
         ContentUnavailableView {
-            Label(error.title, systemImage: change == nil ? "exclamationmark.circle" : "lock.trianglebadge.exclamationmark")
+            Label(error.title, systemImage: symbol)
         } description: {
             Text(verbatim: error.explanation).textSelection(.enabled)
             if let change {
@@ -191,6 +199,16 @@ struct FailurePage: View {
             if let change {
                 if tab.canGoBack { Button("Go Back") { tab.goBack() }.buttonStyle(.borderedProminent) }
                 Button("Trust New Certificate", role: .destructive) { browser.trust(change) }
+            } else if case .identity(let url, _, _) = error {
+                Button("Choose Certificate…") { browser.chooseIdentity(for: url) }.buttonStyle(.borderedProminent)
+                Button("Try Again") { tab.reload() }.buttonStyle(.bordered)
+            } else if case .identityNeedsOldEncryption(let url) = error {
+                Button("Send Anyway") {
+                    browser.identities.allowOldEncryption(for: url)
+                    tab.reload()
+                }
+                .buttonStyle(.bordered)
+                Button("Choose Certificate…") { browser.chooseIdentity(for: url) }.buttonStyle(.bordered)
             } else {
                 Button("Try Again") { tab.reload() }.buttonStyle(.bordered)
             }

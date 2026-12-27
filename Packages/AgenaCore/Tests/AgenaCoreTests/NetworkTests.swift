@@ -16,17 +16,35 @@ final class TestServer: Sendable {
     private let log: LogBox
     final class LogBox: Sendable {
         let requests = Mutex<[String]>([])
+        /// Fingerprints of the client certificates that were presented.
+        let certificates = Mutex<[String]>([])
         /// A released connection closes itself, so keep them all.
         let connections = Mutex<[NWConnection]>([])
     }
+    var certificates: [String] { log.certificates.withLock { $0 } }
     var requests: [String] { log.requests.withLock { $0 } }
 
-    init(port: UInt16 = 0, isEncrypted: Bool = true, respond: @escaping @Sendable (String) -> Reply) async throws {
+    init(port: UInt16 = 0, isEncrypted: Bool = true, asksForIdentity: Bool = false,
+         maximumVersion: tls_protocol_version_t? = nil, respond: @escaping @Sendable (String) -> Reply) async throws {
+        let log = LogBox()
+        self.log = log
         let parameters: NWParameters
         if isEncrypted {
             let options = NWProtocolTLS.Options()
             sec_protocol_options_set_local_identity(
                 options.securityProtocolOptions, sec_identity_create(try Self.makeIdentity())!)
+            if let maximumVersion {
+                sec_protocol_options_set_max_tls_protocol_version(options.securityProtocolOptions, maximumVersion)
+            }
+            if asksForIdentity {
+                sec_protocol_options_set_peer_authentication_required(options.securityProtocolOptions, true)
+                sec_protocol_options_set_verify_block(options.securityProtocolOptions, { _, trust, complete in
+                    let trust = sec_trust_copy_ref(trust).takeRetainedValue()
+                    let leaf = (SecTrustCopyCertificateChain(trust) as? [SecCertificate])?.first
+                    if let leaf { log.certificates.withLock { $0.append(ServerCertificate(leaf).fingerprint) } }
+                    complete(true)
+                }, DispatchQueue(label: "test-server-trust"))
+            }
             parameters = NWParameters(tls: options)
         } else {
             parameters = .tcp
@@ -35,8 +53,6 @@ final class TestServer: Sendable {
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .init(rawValue: port)!)
         listener = try NWListener(using: parameters)
         let queue = DispatchQueue(label: "test-server")
-        let log = LogBox()
-        self.log = log
         listener.newConnectionHandler = { connection in
             log.connections.withLock { $0.append(connection) }
             connection.start(queue: queue)

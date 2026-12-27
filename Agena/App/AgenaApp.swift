@@ -20,7 +20,7 @@ struct AgenaApp: App {
         scene
             .commands { BrowserCommands(browser: browser) }
             .onChange(of: scenePhase) { _, phase in
-                if phase != .active { browser.saveAll() }
+                if phase == .active { browser.identities.refresh() } else { browser.saveAll() }
             }
     }
 
@@ -106,7 +106,7 @@ struct BrowserCommands: Commands {
             Button(browser.isBookmarked ? "Remove Bookmark" : "Add Bookmark") { browser.toggleBookmark() }
                 .keyboardShortcut("d")
                 .disabled(tab.current == nil)
-            Button("Bookmarks and History…") { browser.showsLibrary = true }
+            Button("Library…") { browser.showsLibrary = true }
                 .keyboardShortcut("b", modifiers: [.command, .shift])
             Divider()
             ForEach(browser.bookmarks.items.prefix(30)) { bookmark in

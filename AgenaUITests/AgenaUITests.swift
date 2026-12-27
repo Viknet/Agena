@@ -93,6 +93,47 @@ final class AgenaUITests: XCTestCase {
         XCTAssert(app.staticTexts["2 Tabs"].waitForExistence(timeout: 5))
     }
 
+    func testCertificates() {
+        app.launch()
+        type(address: "demo.example/account\n")
+        XCTAssert(app.buttons["Choose Certificate…"].waitForExistence(timeout: 5))
+        capture("sign-in")
+        app.buttons["Choose Certificate…"].tap()
+        let name = app.textFields["certificate-name"]
+        XCTAssert(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("Ada")
+        capture("certificate")
+        app.buttons["Create and Use"].tap()
+        XCTAssert(heading("Welcome, Ada").waitForExistence(timeout: 5))
+        XCTAssert(app.buttons["Certificate: Ada"].exists)
+        capture("signed-in")
+
+        // Outside its path the certificate isn't used.
+        app.buttons["Leave"].firstMatch.tap()
+        XCTAssert(heading("Page /one").waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Certificate: Ada"].exists)
+
+        // It comes from the keychain after a relaunch.
+        XCUIDevice.shared.press(.home)
+        app.terminate()
+        app.launch()
+        XCTAssert(heading("Page /one").waitForExistence(timeout: 5))
+        type(address: "demo.example/account\n")
+        XCTAssert(heading("Welcome, Ada").waitForExistence(timeout: 5))
+
+        app.buttons["Bookmarks and History"].firstMatch.tap()
+        app.buttons["Certificates"].firstMatch.tap()
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'demo.example/account'")).firstMatch
+        XCTAssert(row.waitForExistence(timeout: 5))
+        row.tap()
+        XCTAssert(app.buttons["Delete Certificate"].waitForExistence(timeout: 5))
+        capture("certificate-detail")
+        app.buttons["Delete Certificate"].tap()
+        app.buttons["Delete"].firstMatch.tap()
+        XCTAssert(app.staticTexts["No Certificates"].waitForExistence(timeout: 5))
+    }
+
     func testGopher() {
         app.launch()
         type(address: "gopher.example\n")

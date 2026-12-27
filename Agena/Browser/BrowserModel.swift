@@ -18,25 +18,35 @@ final class BrowserModel {
     private(set) var selectedTab: Tab
     let bookmarks: Bookmarks
     let history: History
+    let identities: Identities
 
     /// Text being typed in the address field. Nil when it isn't being edited.
     var addressDraft: String?
     var showsOverview = false
     var showsLibrary = false
+    /// The page that the user is choosing a certificate for.
+    var identityRequest: IdentityChooser.Request?
 
     @ObservationIgnored private let trustStore: TrustStore
     @ObservationIgnored private let fetch: PageLoad
     @ObservationIgnored private let sessionFile: JSONFile<SessionSnapshot>
     @ObservationIgnored private var closedTabs: [SessionSnapshot.Tab] = []
 
-    /// - Parameter fetch: Replaces the network in tests.
-    init(directory: URL = .applicationSupportDirectory.appending(path: "Agena"), fetch: PageLoad? = nil) {
+    /// - Parameters:
+    ///   - identities: The keychain's by default. Tests leave the keychain alone.
+    ///   - fetch: Replaces the network in tests.
+    init(directory: URL = .applicationSupportDirectory.appending(path: "Agena"),
+         identities: Identities? = nil, fetch: PageLoad? = nil) {
+        let identities = identities
+            ?? Identities(storage: fetch == nil ? KeychainIdentityStorage() : MemoryIdentityStorage())
+        self.identities = identities
         bookmarks = Bookmarks(file: JSONFile(directory: directory, name: "bookmarks"))
         history = History(file: JSONFile(directory: directory, name: "history"))
         sessionFile = JSONFile(directory: directory, name: "session")
         let trustStore = TrustStore(file: JSONFile(directory: directory, name: "trust"))
         self.trustStore = trustStore
-        let fetch = fetch ?? { try await PageLoader(trust: trustStore).load($0, progress: $1) }
+        let lookup = identities.lookup
+        let fetch = fetch ?? { try await PageLoader(trust: trustStore, identities: lookup).load($0, progress: $1) }
         self.fetch = fetch
 
         let session = sessionFile.load()
@@ -174,6 +184,15 @@ final class BrowserModel {
     func trust(_ change: CertificateChange) {
         trustStore.accept(change)
         selectedTab.reload()
+    }
+
+    /// The Gemini page that a certificate can be chosen for.
+    var identityURL: GeminiURL? {
+        if case .gemini(let url) = selectedTab.displayedURL { url } else { nil }
+    }
+
+    func chooseIdentity(for url: GeminiURL) {
+        identityRequest = IdentityChooser.Request(url: url, tab: selectedTab)
     }
 
     // MARK: Session

@@ -2,7 +2,7 @@ import AgenaCore
 import SwiftUI
 
 struct LibraryView: View {
-    private enum Section { case bookmarks, history }
+    private enum Section { case bookmarks, history, certificates }
 
     let browser: BrowserModel
     @State private var section = Section.bookmarks
@@ -18,6 +18,7 @@ struct LibraryView: View {
                 switch section {
                 case .bookmarks: bookmarkRows
                 case .history: historyRows
+                case .certificates: certificateRows
                 }
             }
             .overlay { if isEmpty { emptyMessage } }
@@ -26,6 +27,7 @@ struct LibraryView: View {
                 Picker("Show", selection: $section) {
                     Text("Bookmarks").tag(Section.bookmarks)
                     Text("History").tag(Section.history)
+                    Text("Certificates").tag(Section.certificates)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -39,6 +41,9 @@ struct LibraryView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+                }
+                if section == .certificates {
+                    ToolbarItem(placement: .primaryAction) { AddIdentityMenu(identities: browser.identities) }
                 }
                 if section == .history {
                     ToolbarItem(placement: .destructiveAction) {
@@ -58,6 +63,8 @@ struct LibraryView: View {
                 Button("Cancel", role: .cancel) {}
             }
         }
+        .modifier(IdentityFailureAlert(identities: browser.identities))
+        .onAppear { browser.identities.refresh() }
         .onEscape(isEnabled: search.isEmpty) { dismiss() }
         #if os(macOS)
         .frame(width: 560, height: 480)
@@ -70,8 +77,19 @@ struct LibraryView: View {
         }
     }
 
+    private var identities: [ClientIdentity] {
+        search.isEmpty ? browser.identities.items : browser.identities.items.filter { identity in
+            identity.name.localizedStandardContains(search)
+                || identity.scopes.contains { $0.description.localizedStandardContains(search) }
+        }
+    }
+
     private var isEmpty: Bool {
-        section == .bookmarks ? bookmarks.isEmpty : browser.history.matching(search).isEmpty
+        switch section {
+        case .bookmarks: bookmarks.isEmpty
+        case .history: browser.history.matching(search).isEmpty
+        case .certificates: identities.isEmpty
+        }
     }
 
     @ViewBuilder private var emptyMessage: some View {
@@ -80,6 +98,9 @@ struct LibraryView: View {
         } else if section == .bookmarks {
             ContentUnavailableView("No Bookmarks", systemImage: "bookmark",
                                    description: Text("Add the current page from its page menu."))
+        } else if section == .certificates {
+            ContentUnavailableView("No Certificates", systemImage: "person.crop.circle",
+                                   description: Text("Some Gemini sites use certificates as accounts. You can create one here or when a site asks for it."))
         } else {
             ContentUnavailableView("No History", systemImage: "clock")
         }
@@ -91,6 +112,21 @@ struct LibraryView: View {
                 Button("Rename…", systemImage: "pencil") {
                     newTitle = bookmark.title
                     renamed = bookmark
+                }
+            }
+        }
+    }
+
+    private var certificateRows: some View {
+        ForEach(identities) { identity in
+            NavigationLink {
+                IdentityDetail(identities: browser.identities, id: identity.id)
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: identity.name).lineLimit(1)
+                    Text(verbatim: identity.scopes.isEmpty ? "Not in use"
+                         : identity.scopes.map(\.description).joined(separator: ", "))
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
         }

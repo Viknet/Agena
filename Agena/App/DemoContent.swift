@@ -15,7 +15,21 @@ enum DemoContent {
         guard let name = environment["AGENA_DEMO"] ?? (isHostingTests ? UUID().uuidString : nil)
         else { return nil }
         let directory = FileManager.default.temporaryDirectory.appending(path: "AgenaDemo-\(name)")
-        return BrowserModel(directory: directory) { url, _ in
+        // Simulators have a keychain of their own. A Mac's belongs to the user.
+        #if os(iOS)
+        let identities = Identities(storage: KeychainIdentityStorage(service: "AgenaDemo-\(name)"))
+        #else
+        let identities = Identities(storage: MemoryIdentityStorage())
+        #endif
+        let lookup = identities.lookup
+        return BrowserModel(directory: directory, identities: identities) { url, _ in
+            if case .gemini(let page) = url, page.path.hasPrefix("/account") {
+                guard let identity = lookup.identity(for: page) else {
+                    throw GeminiError.identity(page, status: 60, message: "Members only.")
+                }
+                return .content(LoadedContent(
+                    url: url, type: .gemtext, body: .text(Data("# Welcome, \(identity.name)\n=> /one Leave".utf8))))
+            }
             if !url.isEncrypted {
                 if url.path == "/7/find", url.query == nil {
                     return .input(url: url, prompt: "Search the demo", isSensitive: false)

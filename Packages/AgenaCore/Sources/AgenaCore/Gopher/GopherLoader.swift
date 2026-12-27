@@ -64,7 +64,10 @@ public struct PageLoader: Sendable {
     public var gemini: GeminiLoader
     public var gopher = GopherLoader()
 
-    public init(trust: TrustStore) { gemini = GeminiLoader(trust: trust) }
+    public init(trust: TrustStore, identities: Identities.Lookup? = nil) {
+        gemini = GeminiLoader(trust: trust)
+        if let identities { gemini.identity = { identities.identity(for: $0) } }
+    }
 
     public func load(
         _ url: PageURL, progress: @escaping @Sendable (Int) -> Void = { _ in }
