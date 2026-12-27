@@ -24,6 +24,7 @@ final class BrowserModel {
     var addressDraft: String?
     var showsOverview = false
     var showsLibrary = false
+    var showsAbout = false
     /// The page that the user is choosing a certificate for.
     var identityRequest: IdentityChooser.Request?
 

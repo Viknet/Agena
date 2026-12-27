@@ -9,6 +9,55 @@ enum DemoContent {
     /// The browser behind the app's window, for tests that send it real events.
     static weak var running: BrowserModel?
 
+    /// Invented sites for the App Store screenshots.
+    private nonisolated static func storePage(_ url: PageURL) -> LoadedContent? {
+        let text: String
+        switch url.host {
+        case "garden.example":
+            text = """
+            # The Slow Garden
+            Notes from a small balcony, written when the kettle is on.
+
+            ## This week
+            => /beans.gmi The beans have reached the railing
+            => /rain.gmi Catching rain in a city flat
+            => /seeds.gmi Seeds to swap this spring
+
+            > Whoever plants a tree is thinking of someone else.
+
+            ## In the ground
+            * Runner beans, sown in April
+            * Two kinds of thyme
+            * One stubborn fig
+
+            ## Elsewhere
+            => gopher://museum.example/ The Museum of Old Computers
+            => gemini://library.example/ The Reading Room
+            => https://example.org/ My old website
+            """
+        case "library.example":
+            text = """
+            # The Reading Room
+            Short books, free to read and copy.
+
+            => /sea.gmi A Year by the Sea
+            => /letters.gmi Letters to a Lighthouse
+            => /account Your reading list
+            """
+        case "museum.example":
+            let lines = ["i  +--------------------------------------------+", "i  |        THE MUSEUM OF OLD COMPUTERS         |",
+                         "i  |   Open day and night. Please touch things. |", "i  +--------------------------------------------+", "i",
+                         "1The first floor: home computers\t/home\tmuseum.example\t70", "1The cellar: mainframes\t/big\tmuseum.example\t70",
+                         "0A letter from the curator\t/letter\tmuseum.example\t70", "IThe reading terminal, 1978\t/terminal.jpg\tmuseum.example\t70",
+                         "7Search the collection\t/find\tmuseum.example\t70", "i", "i  Item                      Year     Room", "i  ------------------------------------------",
+                         "i  Paper tape reader         1964     C1", "i  Acoustic modem            1971     C2", "i  Portable, 11 kg           1981     H4"]
+            return LoadedContent(url: url, type: .gopherMenu, body: .text(Data(lines.joined(separator: "\n").utf8)))
+        default: return nil
+        }
+        return url.path.hasPrefix("/account") ? nil
+            : LoadedContent(url: url, type: .gemtext, body: .text(Data(text.utf8)))
+    }
+
     static func browser() -> BrowserModel? {
         let environment = ProcessInfo.processInfo.environment
         let isHostingTests = environment["XCTestConfigurationFilePath"] != nil
@@ -23,6 +72,7 @@ enum DemoContent {
         #endif
         let lookup = identities.lookup
         return BrowserModel(directory: directory, identities: identities) { url, _ in
+            if let page = storePage(url) { return .content(page) }
             if case .gemini(let page) = url, page.path.hasPrefix("/account") {
                 guard let identity = lookup.identity(for: page) else {
                     throw GeminiError.identity(page, status: 60, message: "Members only.")

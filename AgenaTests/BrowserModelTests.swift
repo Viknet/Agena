@@ -144,6 +144,7 @@ struct BrowserModelTests {
         #expect(tab.title == "list" && tab.current?.url.string == "gopher://gopher.e.org/1/dir/list")
         guard case .gemtext(let document) = tab.current?.page?.body else { Issue.record("Not a menu"); return }
         #expect(document.blocks.count == 2)
+        #expect(tab.current?.page?.preview == "Hello\nNext")
         browser.toggleBookmark()
         browser.saveAll()
         let next = BrowserModel(directory: directory) { _, _ in throw GeminiError.timedOut }

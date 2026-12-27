@@ -46,7 +46,8 @@ final class AgenaUITests: XCTestCase {
         let visible = paragraphOnScreen()
         XCTAssertGreaterThan(visible, 2)
         app.buttons.matching(NSPredicate(format: "label == 'More'")).allElementsBoundByIndex
-            .first { $0.isHittable }?.tap()
+            // Links near the edges can be partly covered by a bar, which would take the tap.
+            .first { (0.3...0.7).contains($0.frame.midY / app.frame.height) }?.tap()
         XCTAssert(heading("Page /two").waitForExistence(timeout: 5))
         app.buttons["Back"].firstMatch.tap()
         XCTAssert(heading("Page /two").waitForNonExistence(timeout: 5))
@@ -132,6 +133,59 @@ final class AgenaUITests: XCTestCase {
         app.buttons["Delete Certificate"].tap()
         app.buttons["Delete"].firstMatch.tap()
         XCTAssert(app.staticTexts["No Certificates"].waitForExistence(timeout: 5))
+    }
+
+    func testAbout() {
+        app.launch()
+        app.buttons["About Agena"].firstMatch.tap()
+        XCTAssert(app.buttons["Privacy Policy"].firstMatch.waitForExistence(timeout: 5)
+                  || app.links["Privacy Policy"].firstMatch.exists)
+        app.buttons["Done"].firstMatch.tap()
+    }
+
+    /// Makes the App Store pictures. Run with `TEST_RUNNER_STORE=1`.
+    func testStoreScreenshots() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["STORE"] != nil)
+        app.launch()
+        func newTab() {
+            if app.buttons["New Tab"].firstMatch.exists, app.buttons["New Tab"].firstMatch.isHittable {
+                app.buttons["New Tab"].firstMatch.tap()
+            } else {
+                app.buttons["All Tabs"].firstMatch.tap()
+                app.buttons["New Tab"].firstMatch.tap()
+            }
+        }
+        type(address: "library.example\n")
+        XCTAssert(heading("The Reading Room").waitForExistence(timeout: 5))
+        app.buttons["Page"].firstMatch.tap()
+        app.buttons["Add Bookmark"].firstMatch.tap()
+        newTab()
+        type(address: "gopher://museum.example\n")
+        XCTAssert(app.buttons["The cellar: mainframes"].firstMatch.waitForExistence(timeout: 5))
+        app.buttons["Page"].firstMatch.tap()
+        app.buttons["Add Bookmark"].firstMatch.tap()
+        capture("store-2-gopher")
+        newTab()
+        type(address: "garden.example\n")
+        XCTAssert(heading("The Slow Garden").waitForExistence(timeout: 5))
+        app.buttons["Page"].firstMatch.tap()
+        app.buttons["Add Bookmark"].firstMatch.tap()
+        sleep(1)
+        capture("store-1-page")
+        app.buttons["All Tabs"].firstMatch.tap()
+        sleep(1)
+        capture("store-3-tabs")
+        app.buttons["Done"].firstMatch.tap()
+        app.buttons["Bookmarks and History"].firstMatch.tap()
+        sleep(1)
+        capture("store-4-library")
+        app.buttons["Done"].firstMatch.tap()
+        type(address: "library.example/account\n")
+        XCTAssert(app.buttons["Choose Certificate…"].waitForExistence(timeout: 5))
+        app.buttons["Choose Certificate…"].tap()
+        XCTAssert(app.textFields["certificate-name"].waitForExistence(timeout: 5))
+        sleep(1)
+        capture("store-5-certificate")
     }
 
     func testGopher() {

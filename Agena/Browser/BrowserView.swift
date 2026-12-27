@@ -43,6 +43,7 @@ struct BrowserView: View {
         .onOpenURL { browser.openFromSystem($0) }
         .sheet(isPresented: $browser.showsOverview) { TabOverview(browser: browser) }
         .sheet(isPresented: $browser.showsLibrary) { LibraryView(browser: browser) }
+        .sheet(isPresented: $browser.showsAbout) { AboutView() }
         .sheet(item: $browser.identityRequest) { IdentityChooser(browser: browser, request: $0) }
         .sheet(item: $tab.prompt) { PromptView(tab: tab, prompt: $0) }
         .alert(leavesApp ? "Open in Another App?" : "Leave This Site?", isPresented: .init(
@@ -157,6 +158,8 @@ struct PageMenu: View {
                 tab.showsSource.toggle()
             }
             .disabled(tab.current?.page?.source == nil)
+            Divider()
+            Button("About Agena", systemImage: "info.circle") { browser.showsAbout = true }
         }
         .disabled(tab.current == nil)
         .help("Page Actions")

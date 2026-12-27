@@ -39,6 +39,10 @@ To add another tab layout, such as a vertical sidebar, add a case to `TabPresent
 - Servers with Ed25519 or ML-DSA certificates can't be opened, because Apple's TLS doesn't support them.
 - Text is selectable within a block. Use View Source to select across a whole page.
 
+## Privacy
+
+Agena collects no data. See [PRIVACY.md](PRIVACY.md).
+
 ## License
 
 [MIT](LICENSE)

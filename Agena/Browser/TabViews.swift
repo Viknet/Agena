@@ -69,7 +69,7 @@ struct TabItemView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(verbatim: tab.title).font(.headline).lineLimit(2).padding(.trailing, 28)
             Text(verbatim: tab.current?.url.host ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            Text(verbatim: String(tab.current?.page?.source?.prefix(400) ?? ""))
+            Text(verbatim: tab.current?.page?.preview ?? "")
                 .font(.system(size: 8))
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

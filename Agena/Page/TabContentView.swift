@@ -142,6 +142,10 @@ struct StartView: View {
                     section("Bookmarks", browser.bookmarks.items.prefix(12).map { ($0.title, $0.url) })
                 }
                 section("Places to Start", Self.places)
+                Button("About Agena") { browser.showsAbout = true }
+                    .font(.callout)
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
             }
             .frame(maxWidth: 560, alignment: .leading)
             .padding(24)

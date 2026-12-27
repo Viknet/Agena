@@ -41,6 +41,23 @@ struct Page {
         }
     }
 
+    /// The beginning of the text, for the tab overview.
+    var preview: String? {
+        guard case .gemtext(let document) = body, type.isGopherMenu else {
+            return source.map { String($0.prefix(400)) }
+        }
+        // The source of a menu is full of codes, and its drawings don't survive the small size.
+        let lines = document.blocks.prefix(20).flatMap { block -> [String] in
+            switch block {
+            case .link(_, let label): [label ?? ""]
+            case .menuText(let text, _): text.split(separator: "\n").map(String.init)
+            default: []
+            }
+        }
+        return lines.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " |+-=*_#~")) }
+            .filter { !$0.isEmpty }.prefix(12).joined(separator: "\n")
+    }
+
     var isFailure: Bool { if case .failure = body { true } else { false } }
 }
 
