@@ -37,3 +37,7 @@ To add another tab layout, such as a vertical sidebar, add a case to `TabPresent
 - Client certificates (status 60 to 62) aren't supported yet.
 - Servers with Ed25519 or ML-DSA certificates can't be opened, because Apple's TLS doesn't support them.
 - Text is selectable within a block. Use View Source to select across a whole page.
+
+## License
+
+[MIT](LICENSE)
