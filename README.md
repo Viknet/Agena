@@ -5,7 +5,7 @@ A lightweight, native browser for the [Gemini protocol](https://geminiprotocol.n
 ## Features
 
 - Tabs that adapt to the width: a strip on Mac and iPad, a grid on iPhone. Open tabs are restored at launch. Swipe from the screen edges, or with two fingers on a Mac trackpad, for Back and Forward. On an iPhone, swiping the address bar sideways switches tabs. On a Mac, a middle click opens a link in a background tab or closes a tab.
-- Bookmarks, searchable history and address suggestions.
+- Bookmarks that sync through iCloud, searchable history and address suggestions.
 - Gopher menus, texts, searches and files. An open lock marks these pages, because Gopher isn't encrypted.
 - Input prompts, redirects, images, and downloads with Save and Share.
 - Trust on first use: Agena remembers each server's certificate and stops before sending anything if it changes.
@@ -26,17 +26,16 @@ xcodebuild -scheme AgenaUITests -destination 'platform=iOS Simulator,name=iPhone
 
 | Path | Contents |
 | --- | --- |
-| `Packages/AgenaCore` | Protocol client, gemtext parser, certificate trust, storage. No UI. |
+| `Packages/AgenaCore` | Protocol client, gemtext parser, certificate trust, client certificates, storage and sync. No UI. |
 | `Agena/Browser` | `BrowserModel` and `Tab` (all tab logic), toolbar, address field, tab containers |
 | `Agena/Page` | Views for each kind of page |
-| `Agena/Library` | Bookmarks and history |
+| `Agena/Library` | Bookmarks, history and client certificates |
 | `Agena/Platform` | Platform differences, and everything specific to the iPhone Duo fold |
 
 To add another tab layout, such as a vertical sidebar, add a case to `TabPresentation` and a container view that uses `TabItemView`.
 
 ## Limitations
 
-- Client certificates (status 60 to 62) aren't supported yet.
 - Servers with Ed25519 or ML-DSA certificates can't be opened, because Apple's TLS doesn't support them.
 - Text is selectable within a block. Use View Source to select across a whole page.
 

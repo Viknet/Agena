@@ -106,7 +106,12 @@ struct LibraryView: View {
         }
     }
 
-    private var bookmarkRows: some View {
+    @ViewBuilder private var bookmarkRows: some View {
+        if browser.bookmarks.sync?.isFull == true {
+            Label("iCloud has no room for more bookmarks. Some are only on this device.",
+                  systemImage: "exclamationmark.icloud")
+                .font(.callout)
+        }
         ForEach(bookmarks) { bookmark in
             row(bookmark.title, bookmark.url) { browser.bookmarks.remove(bookmark.url) } menu: {
                 Button("Rename…", systemImage: "pencil") {

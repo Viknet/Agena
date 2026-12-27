@@ -5,41 +5,75 @@ public struct Bookmark: Codable, Hashable, Identifiable, Sendable {
     public let id: UUID
     public var title: String
     public let url: PageURL
+    /// Version 1.0 didn't store dates. `Bookmarks` fills them in.
+    var added: Date?
+    var changed: Date?
 
-    public init(id: UUID = UUID(), title: String, url: PageURL) {
+    init(id: UUID = UUID(), title: String, url: PageURL, added: Date? = nil, changed: Date? = nil) {
         self.id = id
         self.title = title
         self.url = url
+        self.added = added
+        self.changed = changed
+    }
+
+    /// The order in which they were added, the same on all devices.
+    static func sorted(_ bookmarks: [Bookmark]) -> [Bookmark] {
+        bookmarks.sorted {
+            ($0.added ?? .distantPast, $0.url.string) < ($1.added ?? .distantPast, $1.url.string)
+        }
     }
 }
 
 @MainActor @Observable
 public final class Bookmarks {
     public private(set) var items: [Bookmark]
+    public let sync: BookmarkSync?
     @ObservationIgnored private let file: JSONFile<[Bookmark]>
 
-    public init(file: JSONFile<[Bookmark]>) {
+    public init(file: JSONFile<[Bookmark]>, sync: BookmarkSync? = nil) {
         self.file = file
-        items = file.load() ?? []
+        self.sync = sync
+        // Old bookmarks get dates in the distant past that keep their order.
+        items = (file.load() ?? []).enumerated().map { index, item in
+            var item = item
+            item.added = item.added ?? Date(timeIntervalSince1970: Double(index))
+            item.changed = item.changed ?? item.added
+            return item
+        }
+        sync?.cloud.didChange = { [weak self] in self?.merge() }
+        merge()
     }
 
     public func contains(_ url: PageURL) -> Bool { items.contains { $0.url == url } }
 
     public func add(title: String, url: PageURL) {
         guard !contains(url) else { return }
-        items.append(Bookmark(title: title, url: url))
+        let bookmark = Bookmark(title: title, url: url, added: .now, changed: .now)
+        items.append(bookmark)
         file.save(items)
+        sync?.upload(bookmark)
     }
 
     public func remove(_ url: PageURL) {
+        let removed = items.filter { $0.url == url }
         items.removeAll { $0.url == url }
         file.save(items)
+        for bookmark in removed { sync?.delete(bookmark) }
     }
 
     public func rename(_ id: Bookmark.ID, to title: String) {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty, let index = items.firstIndex(where: { $0.id == id }) else { return }
         items[index].title = title
+        items[index].changed = max(.now, (items[index].changed ?? .distantPast).addingTimeInterval(1))
+        file.save(items)
+        sync?.upload(items[index])
+    }
+
+    private func merge() {
+        guard let merged = sync?.merge(items), merged != items else { return }
+        items = merged
         file.save(items)
     }
 }

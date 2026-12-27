@@ -40,7 +40,10 @@ final class BrowserModel {
         let identities = identities
             ?? Identities(storage: fetch == nil ? KeychainIdentityStorage() : MemoryIdentityStorage())
         self.identities = identities
-        bookmarks = Bookmarks(file: JSONFile(directory: directory, name: "bookmarks"))
+        let cloud = fetch == nil ? ICloudStore() : nil
+        bookmarks = Bookmarks(
+            file: JSONFile(directory: directory, name: "bookmarks"),
+            sync: cloud.map { BookmarkSync(cloud: $0, file: JSONFile(directory: directory, name: "bookmarks-sync")) })
         history = History(file: JSONFile(directory: directory, name: "history"))
         sessionFile = JSONFile(directory: directory, name: "session")
         let trustStore = TrustStore(file: JSONFile(directory: directory, name: "trust"))
