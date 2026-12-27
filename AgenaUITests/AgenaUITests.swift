@@ -1,0 +1,206 @@
+import XCTest
+
+@MainActor
+final class AgenaUITests: XCTestCase {
+    private let app = XCUIApplication()
+
+    override func setUp() async throws {
+        continueAfterFailure = false
+        app.launchEnvironment["AGENA_DEMO"] = UUID().uuidString
+        XCUIDevice.shared.hinge?.angle = 0
+    }
+
+    override func tearDown() async throws {
+        XCUIDevice.shared.hinge?.angle = 0
+    }
+
+    private var address: XCUIElement { app.textFields["address"] }
+
+    private func heading(_ text: String) -> XCUIElement { app.staticTexts[text].firstMatch }
+
+    private func type(address text: String) {
+        address.tap()
+        address.typeText(text)
+    }
+
+    private func capture(_ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    func testBrowsing() {
+        app.launch()
+        type(address: "demo.example/one\n")
+        XCTAssert(heading("Page /one").waitForExistence(timeout: 5))
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+
+        app.buttons["Second page"].firstMatch.tap()
+        XCTAssert(heading("Page /two").waitForExistence(timeout: 5))
+        app.buttons["Back"].firstMatch.tap()
+        XCTAssert(heading("Page /one").waitForExistence(timeout: 5))
+
+        app.swipeUp()
+        app.swipeUp()
+        let visible = paragraphOnScreen()
+        XCTAssertGreaterThan(visible, 2)
+        app.buttons.matching(NSPredicate(format: "label == 'More'")).allElementsBoundByIndex
+            .first { $0.isHittable }?.tap()
+        XCTAssert(heading("Page /two").waitForExistence(timeout: 5))
+        app.buttons["Back"].firstMatch.tap()
+        XCTAssert(heading("Page /two").waitForNonExistence(timeout: 5))
+        XCTAssertLessThanOrEqual(abs(paragraphOnScreen() - visible), 1, "Back should restore the position")
+        app.swipeDown(velocity: .fast)
+        app.swipeDown(velocity: .fast)
+
+        app.buttons["Ask me"].firstMatch.tap()
+        let answer = app.descendants(matching: .any)["answer"].firstMatch
+        XCTAssert(answer.waitForExistence(timeout: 5))
+        answer.tap()
+        answer.typeText("Ada L")
+        capture("prompt")
+        app.buttons["Send"].tap()
+        XCTAssert(heading("Hello, Ada L.").waitForExistence(timeout: 5))
+
+        // Typing part of a visited address offers it again.
+        type(address: "two")
+        let suggestion = app.buttons.matching(NSPredicate(format: "label CONTAINS 'demo.example/two'")).firstMatch
+        XCTAssert(suggestion.waitForExistence(timeout: 5))
+        capture("suggestions")
+        suggestion.tap()
+        XCTAssert(heading("Page /two").waitForExistence(timeout: 5))
+    }
+
+    func testTabsAndRestore() {
+        app.launch()
+        type(address: "demo.example/one\n")
+        XCTAssert(heading("Page /one").waitForExistence(timeout: 5))
+        openNewTab()
+        // A new tab is ready for typing.
+        XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        address.typeText("demo.example/two\n")
+        XCTAssert(heading("Page /two").waitForExistence(timeout: 5))
+        app.buttons["All Tabs"].firstMatch.tap()
+        XCTAssert(app.staticTexts["2 Tabs"].waitForExistence(timeout: 5))
+        capture("overview")
+        app.buttons["Done"].tap()
+
+        app.terminate()
+        app.launch()
+        XCTAssert(heading("Page /two").waitForExistence(timeout: 5))
+        app.buttons["All Tabs"].firstMatch.tap()
+        XCTAssert(app.staticTexts["2 Tabs"].waitForExistence(timeout: 5))
+    }
+
+    /// The bottom address bar of narrow screens: ways to cancel typing, and swiping between tabs.
+    func testCompactAddressBar() throws {
+        app.launch()
+        guard !app.buttons["New Tab"].firstMatch.exists else { throw XCTSkip("Needs a narrow screen") }
+        type(address: "demo.example/one\n")
+        XCTAssert(heading("Page /one").waitForExistence(timeout: 5))
+        let first = "gemini://demo.example/one", second = "gemini://demo.example/two"
+
+        func expectCancelled(_ way: String) {
+            XCTAssert(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "\(way) should hide the keyboard")
+            XCTAssertEqual(address.value as? String, first, "\(way) should bring the address back")
+            XCTAssertFalse(app.buttons["Cancel"].exists)
+        }
+        type(address: "draft")
+        capture("editing")
+        app.buttons["Cancel"].tap()
+        expectCancelled("Cancel")
+        type(address: "draft")
+        drag(dx: 0, dy: 120)
+        expectCancelled("Swiping down")
+        type(address: "draft")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
+        expectCancelled("Scrolling the page")
+
+        openNewTab()
+        address.typeText("demo.example/two\n")
+        XCTAssert(heading("Page /two").waitForExistence(timeout: 5))
+        capture("before-swipe")
+        drag(dx: 150, dy: 0, hold: 3)
+        XCTAssert(heading("Page /one").waitForExistence(timeout: 5))
+        XCTAssertEqual(address.value as? String, first)
+        drag(dx: 150, dy: 0)
+        sleep(1)
+        XCTAssertEqual(address.value as? String, first, "There is no tab before the first")
+        drag(dx: -40, dy: 0, hold: 0.5)
+        sleep(1)
+        XCTAssertEqual(address.value as? String, first, "A short drag should not switch")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "A short drag should not start typing")
+        drag(app.buttons["Reload"].firstMatch, dx: -200, dy: 0)
+        XCTAssert(heading("Page /two").waitForExistence(timeout: 5))
+        XCTAssertEqual(address.value as? String, second)
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "Swiping should not start typing")
+        type(address: "demo.example/three\n")
+        XCTAssert(heading("Page /three").waitForExistence(timeout: 5))
+    }
+
+    private func drag(_ element: XCUIElement? = nil, dx: CGFloat, dy: CGFloat, hold: TimeInterval = 0) {
+        let start = (element ?? address).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: dx, dy: dy)),
+                    withVelocity: .default, thenHoldForDuration: hold)
+    }
+
+    /// Folding must keep the scroll position, the typed address and the open tabs.
+    func testFolding() throws {
+        guard let hinge = XCUIDevice.shared.hinge else { throw XCTSkip("Needs an iPhone Duo") }
+        hinge.angle = 0
+        app.launch()
+        type(address: "demo.example/one\n")
+        XCTAssert(heading("Page /one").waitForExistence(timeout: 5))
+        openNewTab()
+        address.typeText("demo.example/two\n")
+        XCTAssert(heading("Page /two").waitForExistence(timeout: 5))
+        app.swipeUp()
+        app.swipeUp()
+        capture("closed")
+        let visible = paragraphOnScreen()
+        XCTAssertNotEqual(visible, 1)
+
+        hinge.angle = .pi
+        XCTAssert(app.buttons["Close Page /one"].waitForExistence(timeout: 10), "The tab strip should appear")
+        XCTAssert(address.waitForExistence(timeout: 5), "The address field should stay visible")
+        capture("open")
+        XCTAssertLessThanOrEqual(abs(paragraphOnScreen() - visible), 2)
+
+        openNewTab()
+        address.typeText("demo.example/three\n")
+        XCTAssert(heading("Page /three").waitForExistence(timeout: 5))
+
+        hinge.angle = 0.6 * .pi
+        sleep(2)
+        // Tabs are normally 6 points apart. Half-open, one gap must be as wide as the fold.
+        let tabs = ["one", "two", "three"].map { app.buttons["Page /\($0)"].firstMatch.frame }
+        let gaps = zip(tabs, tabs.dropFirst()).map { $1.minX - $0.maxX }
+        XCTAssertEqual(gaps.filter { $0 >= 38 }.count, 1, "No gap at the fold: \(tabs)")
+        capture("half-open")
+
+        address.tap()
+        address.typeText("draft")
+        hinge.angle = 0
+        XCTAssert(app.buttons["Close Page /one"].waitForNonExistence(timeout: 10))
+        XCTAssertEqual(address.value as? String, "draft")
+        capture("closed-typing")
+        app.typeText("ed")
+        XCTAssertEqual(address.value as? String, "drafted", "Typing should continue after folding")
+    }
+
+    private func openNewTab() {
+        if !app.buttons["New Tab"].firstMatch.exists { app.buttons["All Tabs"].firstMatch.tap() }
+        app.buttons["New Tab"].firstMatch.tap()
+    }
+
+    /// Number of the first paragraph whose top is on screen.
+    private func paragraphOnScreen() -> Int {
+        let frame = app.frame
+        let labels = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Paragraph'"))
+            .allElementsBoundByIndex.filter { $0.frame.minY >= frame.minY && $0.frame.minY < frame.maxY }
+            .compactMap { Int($0.label.dropFirst(10).prefix { $0.isNumber }) }
+        return labels.min() ?? -1
+    }
+}

@@ -1,0 +1,91 @@
+import Foundation
+
+public enum GeminiError: Error, Equatable, Sendable {
+    case invalidURL(String)
+    case userInfoInURL
+    case urlTooLong
+    case connection(String)
+    case timedOut
+    case malformedHeader
+    case unsupportedStatus(Int)
+    case tooManyRedirects
+    case invalidRedirect(String)
+    case tooLarge(limit: Int)
+    case unsupportedCharset(String)
+    case certificateChanged(CertificateChange)
+    case server(status: Int, message: String)
+}
+
+extension GeminiError {
+    public var title: String {
+        switch self {
+        case .invalidURL, .userInfoInURL, .urlTooLong: "Invalid Address"
+        case .connection: "Can’t Connect"
+        case .timedOut: "Connection Timed Out"
+        case .malformedHeader, .unsupportedStatus: "Invalid Response"
+        case .tooManyRedirects: "Too Many Redirects"
+        case .invalidRedirect: "Invalid Redirect"
+        case .tooLarge: "Page Too Large"
+        case .unsupportedCharset: "Unsupported Text Encoding"
+        case .certificateChanged: "Server Identity Changed"
+        case .server(let status, _):
+            switch status {
+            case 41: "Server Unavailable"
+            case 42: "Server Script Failed"
+            case 43, 53: "Proxy Request Refused"
+            case 44: "Slow Down"
+            case 51: "Page Not Found"
+            case 52: "Page Removed"
+            case 59: "Bad Request"
+            case 60...69: "Client Certificate Required"
+            case 40...49: "Temporary Failure"
+            default: "Permanent Failure"
+            }
+        }
+    }
+
+    public var explanation: String {
+        switch self {
+        case .invalidURL(let text): "“\(text)” is not a valid Gemini address."
+        case .userInfoInURL: "Gemini addresses can’t contain a user name or password."
+        case .urlTooLong: "Gemini addresses are limited to \(GeminiURL.maximumLength) bytes."
+        case .connection(let reason): reason
+        case .timedOut: "The server took too long to respond."
+        case .malformedHeader: "The server sent a response that doesn’t follow the Gemini protocol."
+        case .unsupportedStatus(let code): "The server sent an unknown status code (\(code))."
+        case .tooManyRedirects: "The server redirected more than \(GeminiLoader.maximumRedirects) times."
+        case .invalidRedirect(let target): "The server redirected to “\(target)”, which can’t be opened."
+        case .tooLarge(let limit):
+            "The response is larger than \(limit.formatted(.byteCount(style: .file)))."
+        case .unsupportedCharset(let name): "The page uses the “\(name)” encoding, which isn’t supported."
+        case .certificateChanged(let change):
+            """
+            \(change.host) presented a different certificate from the one seen before, and the old one \
+            is valid until \(change.previousExpiry.formatted(date: .long, time: .omitted)). The server \
+            may have been set up again, or someone may be intercepting the connection. Nothing was sent.
+            """
+        case .server(let status, let message):
+            switch status {
+            case 44:
+                if let seconds = Int(message) {
+                    "The server asks you to wait \(seconds) seconds before trying again."
+                } else {
+                    "The server asks you to wait before trying again. \(message)"
+                }
+            case 60...69:
+                "This page needs a client certificate, which Agena doesn’t support yet. \(message)"
+            default: message.isEmpty ? "The server gave no further details." : message
+            }
+        }
+    }
+
+    /// The numeric status, when the server reported the failure.
+    public var status: Int? {
+        if case .server(let status, _) = self { status } else { nil }
+    }
+}
+
+extension GeminiError: LocalizedError {
+    public var errorDescription: String? { title }
+    public var failureReason: String? { explanation }
+}

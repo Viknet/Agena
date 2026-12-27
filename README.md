@@ -1,0 +1,39 @@
+# Agena
+
+A lightweight, native browser for the [Gemini protocol](https://geminiprotocol.net/docs/) on macOS, iOS and iPadOS. It is written in SwiftUI, uses no web views and has no third-party dependencies.
+
+## Features
+
+- Tabs that adapt to the width: a strip on Mac and iPad, a grid on iPhone. Open tabs are restored at launch. On an iPhone, swiping the address bar sideways switches tabs. On a Mac, a middle click opens a link in a background tab or closes a tab.
+- Bookmarks, searchable history and address suggestions.
+- Input prompts, redirects, images, and downloads with Save and Share.
+- Trust on first use: Agena remembers each server's certificate and stops before sending anything if it changes.
+- Answers to private prompts are never written to disk.
+
+## Building
+
+Requires Xcode 27.1 or later, and runs on macOS 26, iOS 26 and iPadOS 26 or later. Open `Agena.xcodeproj` and run the `Agena` scheme.
+
+```sh
+swift test --package-path Packages/AgenaCore     # protocol, gemtext, trust, storage
+xcodebuild -scheme Agena -destination platform=macOS -only-testing:AgenaTests test
+xcodebuild -scheme AgenaUITests -destination 'platform=iOS Simulator,name=iPhone Duo' test
+```
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| `Packages/AgenaCore` | Protocol client, gemtext parser, certificate trust, storage. No UI. |
+| `Agena/Browser` | `BrowserModel` and `Tab` (all tab logic), toolbar, address field, tab containers |
+| `Agena/Page` | Views for each kind of page |
+| `Agena/Library` | Bookmarks and history |
+| `Agena/Platform` | Platform differences, and everything specific to the iPhone Duo fold |
+
+To add another tab layout, such as a vertical sidebar, add a case to `TabPresentation` and a container view that uses `TabItemView`.
+
+## Limitations
+
+- Client certificates (status 60 to 62) aren't supported yet.
+- Servers with Ed25519 or ML-DSA certificates can't be opened, because Apple's TLS doesn't support them.
+- Text is selectable within a block. Use View Source to select across a whole page.
