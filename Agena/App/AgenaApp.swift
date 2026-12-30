@@ -45,32 +45,23 @@ struct AgenaApp: App {
 /// menus can be older than the latest change of windows.
 private struct FrontWindow {
     let app: AppModel
-    let focused: BrowserModel?
-
-    var browser: BrowserModel? {
-        #if os(macOS)
-        app.front
-        #else
-        // Tells windows side by side apart.
-        focused ?? app.front
-        #endif
-    }
-
+    var browser: BrowserModel? { app.front }
     var tab: Tab? { browser?.selectedTab }
 }
 
+/// A view, because views notice changes that menus themselves don't.
 private struct FrontWindowItems<Content: View>: View {
     let app: AppModel
-    @FocusedValue(\.browser) private var focused
     @ViewBuilder let content: (FrontWindow) -> Content
 
-    var body: some View { content(FrontWindow(app: app, focused: focused)) }
+    var body: some View { content(FrontWindow(app: app)) }
 }
 
 struct BrowserCommands: Commands {
     let app: AppModel
     @Environment(\.openWindow) private var openWindow
     @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
+    @AppStorage(TabStrip.alwaysShownKey) private var alwaysShowsTabBar = false
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -113,6 +104,7 @@ struct BrowserCommands: Commands {
                     .disabled(front.tab?.current?.page?.source == nil)
                 Button("Show All Tabs") { front.browser?.showsOverview.toggle() }
                     .keyboardShortcut("\\", modifiers: [.command, .shift])
+                Toggle("Always Show Tab Bar", isOn: $alwaysShowsTabBar)
                 Divider()
             }
         }

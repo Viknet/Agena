@@ -46,6 +46,24 @@ struct AddressField: View {
                 selectsAll: browser.addressDraft ?? pageAddress == pageAddress, onSubmit: submit)
                 // The compact bar tells taps from swipes itself.
                 .allowsHitTesting(!isCompact || browser.addressDraft != nil)
+                #if os(macOS)
+                .overlay {
+                    if !isFocused {
+                        AddressDragArea(browser: browser) { browser.addressDraft = pageAddress }
+                            .accessibilityHidden(true)
+                    }
+                }
+                #else
+                .overlay {
+                    if !isCompact, !isFocused, tab.current != nil {
+                        // A tap starts editing, and a long press takes the tab along.
+                        Color.clear.contentShape(.rect)
+                            .onTapGesture { browser.addressDraft = pageAddress }
+                            .tabDrag(tab, in: browser)
+                            .accessibilityHidden(true)
+                    }
+                }
+                #endif
 
             if isInvalid {
                 Image(systemName: "exclamationmark.triangle").foregroundStyle(.red)

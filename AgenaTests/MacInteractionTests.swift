@@ -23,6 +23,16 @@ struct MacInteractionTests {
         try await pause()
     }
 
+    private func activate() async throws {
+        // The system doesn't let a test come to the front, so tell only this process that it did.
+        let activation = try #require(NSEvent.otherEvent(
+            with: .appKitDefined, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+            subtype: NSEvent.EventSubtype.applicationActivated.rawValue, data1: 0, data2: 0))
+        NSApp.sendEvent(activation)
+        window.makeKeyAndOrderFront(nil)
+        try await pause()
+    }
+
     private func url(_ path: String) -> PageURL { try! PageURL("gemini://e.org\(path)") }
     private func pause(_ milliseconds: Int = 350) async throws {
         try await Task.sleep(for: .milliseconds(milliseconds))
@@ -145,7 +155,9 @@ struct MacInteractionTests {
         #expect(tab.current?.url == url("/two"))
     }
 
-    private func drag(from start: NSPoint, by distance: NSSize) async throws {
+    private func drag(
+        from start: NSPoint, by distance: NSSize, beforeRelease: () async throws -> Void = {}
+    ) async throws {
         func post(_ type: NSEvent.EventType, _ part: Double) throws {
             NSApp.postEvent(try #require(NSEvent.mouseEvent(
                 with: type, location: NSPoint(x: start.x + distance.width * part, y: start.y + distance.height * part),
@@ -157,6 +169,7 @@ struct MacInteractionTests {
             try post(.leftMouseDragged, Double(step) / 15)
             try await pause(16)
         }
+        try await beforeRelease()
         try post(.leftMouseUp, 1)
         try await pause(600)
     }
@@ -199,6 +212,7 @@ struct MacInteractionTests {
         let otherWindow = try #require(other.window)
         #expect(other !== browser && otherWindow.isVisible && otherWindow !== window)
         #expect(otherWindow.frame.size == window.frame.size)
+        #expect(other.addressDraft == nil && !(otherWindow.firstResponder is NSTextView))
 
         // Closing it keeps the tab for Reopen Closed Tab.
         otherWindow.close()
@@ -208,15 +222,91 @@ struct MacInteractionTests {
         #expect(browser.selectedTab.current?.url == url("/two"))
     }
 
+    /// Opens a second window beside the first one, above the windows of other apps.
+    private func openSecondWindow() async throws -> BrowserModel {
+        let item = try #require(NSApp.mainMenu?.items.compactMap(\.submenu).flatMap(\.items).first { $0.title == "New Window" })
+        NSApp.sendAction(try #require(item.action), to: item.target, from: item)
+        try await pause(700)
+        let second = try #require(browser.app.browsers.first { $0 !== browser })
+        second.open(url("/other"))
+        window.setFrame(NSRect(x: 40, y: 200, width: 620, height: 500), display: true)
+        second.window?.setFrame(NSRect(x: 700, y: 240, width: 620, height: 500), display: true)
+        for window in [window, second.window] { window?.level = .floating }
+        try await pause()
+        return second
+    }
+
+    private var tabPanel: NSWindow? { NSApp.windows.first { $0.isVisible && $0.level == .popUpMenu } }
+
+    @Test func otherWindowMakesRoomForTab() async throws {
+        try await activate()
+        let second = try await openSecondWindow()
+        defer { window.level = .normal }
+        let other = try #require(second.window)
+        browser.openInNewTab(url("/two"), select: true)
+        try await pause(900)
+        let tab = browser.selectedTab
+        let start = try #require(stripTabs.last)
+        func distance(to point: NSPoint) -> NSSize {
+            let point = window.convertPoint(fromScreen: point)
+            return NSSize(width: point.x - start.x, height: point.y - start.y)
+        }
+        // Over the page it would go to the end, and the strip appears for it.
+        let page = NSPoint(x: other.frame.midX, y: other.frame.midY)
+        try await drag(from: start, by: distance(to: page)) {
+            #expect(second.dropIndex == 1 && tabPanel != nil)
+            try await pause(500)
+            #expect(second.strip != nil)
+        }
+        #expect(tabPanel == nil && second.dropIndex == nil)
+        #expect(second.tabs.count == 2 && second.tabs[1] === tab && second.selectedTab === tab)
+
+        // Now the only tab, onto the first place in the strip. Its window closes.
+        let last = browser.selectedTab
+        let strip = try #require(second.strip?.frame)
+        let place = NSPoint(x: other.frame.minX + strip.minX + 40, y: other.frame.maxY - strip.midY)
+        let address = try #require(views(named: "DragView").first)
+        let from = center(address)
+        let to = window.convertPoint(fromScreen: place)
+        let app = browser.app
+        try await drag(from: from, by: NSSize(width: to.x - from.x, height: to.y - from.y)) {
+            #expect(second.dropIndex == 0)
+        }
+        #expect(second.tabs.count == 3 && second.tabs[0] === last)
+        #expect(app.browsers.count == 1 && app.front === second)
+        other.level = .normal
+    }
+
+    @Test(arguments: [560.0, 700, 980]) func addressFieldFitsAnyWidth(width: Double) async throws {
+        let frame = window.frame
+        window.setFrame(NSRect(x: 40, y: 200, width: 1100, height: 400), display: true)
+        try await pause(500)
+        window.setFrame(NSRect(x: 40, y: 200, width: width, height: 400), display: true)
+        try await pause(700)
+        #expect(window.toolbar?.showsAddressField == true)
+        window.setFrame(frame, display: true)
+        try await pause(500)
+    }
+
+    @Test func addressIsClickedOrDragged() async throws {
+        try await activate()
+        let address = try #require(views(named: "DragView").first)
+        let tab = browser.selectedTab
+        // Letting go over the same window changes nothing.
+        try await drag(from: center(address), by: NSSize(width: 0, height: -150)) { #expect(tabPanel != nil) }
+        #expect(browser.app.browsers.count == 1 && browser.tabs.count == 1 && browser.selectedTab === tab)
+        #expect(browser.addressDraft == nil && tabPanel == nil)
+        try await drag(from: center(address), by: .zero)
+        #expect(browser.addressDraft == tab.displayedURL?.string)
+        let editor = try #require(window.firstResponder as? NSTextView)
+        #expect(editor.selectedRange().length == editor.string.utf16.count)
+        browser.addressDraft = nil
+        try await pause()
+    }
+
     @Test func menuCommandsApplyToTheFrontWindow() async throws {
         let app = browser.app
-        // The system doesn't let a test come to the front, so tell only this process that it did.
-        let activation = try #require(NSEvent.otherEvent(
-            with: .appKitDefined, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
-            subtype: NSEvent.EventSubtype.applicationActivated.rawValue, data1: 0, data2: 0))
-        NSApp.sendEvent(activation)
-        window.makeKeyAndOrderFront(nil)
-        try await pause()
+        try await activate()
         func menu(_ key: String, _ flags: NSEvent.ModifierFlags = .command, code: UInt16) async throws {
             let event = try #require(NSEvent.keyEvent(
                 with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,

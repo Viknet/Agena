@@ -5,6 +5,12 @@ struct BrowserView: View {
     @Bindable var browser: BrowserModel
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.openURL) private var openURL
+    @AppStorage(TabStrip.alwaysShownKey) private var alwaysShowsTabBar = false
+
+    #if os(macOS)
+    @State private var windowWidth: CGFloat = 980
+    @State private var hasAddressItem = true
+    #endif
 
     /// Depends on the width only, so it also follows an iPhone Duo as it folds.
     private var presentation: TabPresentation { sizeClass == .compact ? .overview : .strip }
@@ -16,10 +22,10 @@ struct BrowserView: View {
             TabPages(browser: browser)
                 #if os(iOS)
                 // A window with a single tab has no strip to drop another window's tab on.
-                .onDrop(of: [.agenaTab], delegate: TabDrop(browser: browser))
+                .onDrop(of: [.agenaTab], delegate: TabDrop(browser: browser, reordering: .never))
                 #endif
                 .safeAreaBar(edge: .top, spacing: 0) {
-                    if presentation == .strip, browser.tabs.count > 1 { TabStrip(browser: browser) }
+                    if presentation == .strip, alwaysShowsTabBar || browser.tabs.count > 1 || browser.dropIndex != nil { TabStrip(browser: browser) }
                 }
                 .overlay { SuggestionList(browser: browser, isCompact: presentation == .overview) }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -29,6 +35,17 @@ struct BrowserView: View {
                 }
                 .toolbar { toolbar }
                 #if os(macOS)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
+                .task(id: windowWidth) {
+                    // After a sudden change of size the toolbar may have dropped the field before it
+                    // became narrower, and doesn't try again until the item is new.
+                    try? await Task.sleep(for: .milliseconds(150))
+                    guard !Task.isCancelled, let toolbar = browser.window?.toolbar, toolbar.isVisible,
+                          !toolbar.showsAddressField else { return }
+                    hasAddressItem = false
+                    try? await Task.sleep(for: .milliseconds(20))
+                    hasAddressItem = true
+                }
                 // The address field takes the title’s place.
                 .toolbar(removing: .title)
                 #endif
@@ -75,10 +92,14 @@ struct BrowserView: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         #if os(macOS)
         ToolbarItemGroup(placement: .navigation) { NavigationButtons(tab: browser.selectedTab) }
-        ToolbarItem(placement: .principal) {
-            AddressField(browser: browser)
-                .padding(.horizontal, 10)
-                .frame(minWidth: 180, idealWidth: 480, maxWidth: 680)
+        if hasAddressItem {
+            ToolbarItem(placement: .principal) {
+                AddressField(browser: browser)
+                    .padding(.horizontal, 10)
+                    // The toolbar would leave out a flexible field instead of shrinking it.
+                    .frame(width: min(max(windowWidth - 390, 160), 640))
+            }
+            .staysVisible()
         }
         ToolbarItemGroup(placement: .primaryAction) { actionButtons }
         #else
@@ -109,8 +130,7 @@ struct BrowserView: View {
         libraryButton
         PageMenu(browser: browser)
         overviewButton
-        Button("New Tab", systemImage: "plus") { browser.newTab() }
-            .help("New Tab")
+        NewTabButton(browser: browser)
     }
 
     private var libraryButton: some View {
@@ -138,11 +158,38 @@ struct NavigationButtons: View {
     }
 }
 
+/// Opens a tab. A long press offers the tabs that were closed.
+struct NewTabButton: View {
+    let browser: BrowserModel
+
+    var body: some View {
+        Menu("New Tab", systemImage: "plus") {
+            Section("Recently Closed") {
+                let tabs = browser.app.closedTabs
+                if tabs.isEmpty { Text("No Closed Tabs") }
+                ForEach(tabs.indices.suffix(10).reversed(), id: \.self) { index in
+                    let entry = tabs[index].entries[min(max(tabs[index].index, 0), tabs[index].entries.count - 1)]
+                    Button(entry.title) { browser.reopenTab(at: index) }
+                }
+            }
+        } primaryAction: {
+            browser.newTab()
+        }
+        .menuIndicator(.hidden)
+        .help("New Tab. Hold for closed tabs.")
+    }
+}
+
 /// Actions for the current page.
 struct PageMenu: View {
     @Bindable var browser: BrowserModel
     @Environment(\.openWindow) private var openWindow
     @CanOpenWindows private var canOpenWindows
+    #if os(iOS)
+    /// Whether the window has room for the tab bar.
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @AppStorage(TabStrip.alwaysShownKey) private var alwaysShowsTabBar = false
+    #endif
 
     var body: some View {
         let tab = browser.selectedTab
@@ -174,6 +221,9 @@ struct PageMenu: View {
             if canOpenWindows {
                 Button("New Window", systemImage: "macwindow.badge.plus") { openWindow(browser: UUID()) }
             }
+            #if os(iOS)
+            if sizeClass != .compact { Toggle("Always Show Tab Bar", isOn: $alwaysShowsTabBar) }
+            #endif
             Button("About Agena", systemImage: "info.circle") { browser.showsAbout = true }
         }
         .help("Page Actions")

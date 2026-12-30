@@ -4,7 +4,7 @@ A lightweight, native browser for the [Gemini protocol](https://geminiprotocol.n
 
 ## Features
 
-- Tabs that adapt to the width: a strip on Mac and iPad, a grid on iPhone. Drag tabs to change their order. Several windows on Mac and iPad, each with its own tabs: drag a tab out of the strip on a Mac, or onto another window. Open windows and tabs are restored at launch. Swipe from the screen edges, or with two fingers on a Mac trackpad, for Back and Forward. On an iPhone, swiping the address bar sideways switches tabs. Recent and neighbouring tabs stay laid out, so switching to them is immediate. On a Mac, a middle click opens a link in a background tab or closes a tab.
+- Tabs that adapt to the width: a strip on Mac and iPad, a grid on iPhone. Drag tabs to change their order. Several windows on Mac and iPad, each with its own tabs: drag a tab onto another window, or out of the strip on a Mac. The address field can be dragged as well, and the tab bar can stay visible for a single tab. Hold New Tab for closed tabs. Open windows and tabs are restored at launch. Swipe from the screen edges, or with two fingers on a Mac trackpad, for Back and Forward. On an iPhone, swiping the address bar sideways switches tabs. Recent and neighbouring tabs stay laid out, so switching to them is immediate. On a Mac, a middle click opens a link in a background tab or closes a tab.
 - Bookmarks that sync through iCloud, searchable history and address suggestions.
 - Gopher menus, texts, searches and files. An open lock marks these pages, because Gopher isn't encrypted.
 - Input prompts, redirects, images, and downloads with Save and Share.

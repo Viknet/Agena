@@ -105,7 +105,7 @@ final class AgenaUITests: XCTestCase {
             address.typeText("demo.example/\(path)\n")
             XCTAssert(heading("Page /\(path)").waitForExistence(timeout: 5))
         }
-        let isCompact = !app.buttons["New Tab"].firstMatch.exists
+        let isCompact = isNarrow
         if isCompact {
             app.buttons["All Tabs"].firstMatch.tap()
             XCTAssert(app.staticTexts["3 Tabs"].waitForExistence(timeout: 5))
@@ -124,6 +124,42 @@ final class AgenaUITests: XCTestCase {
         sleep(2)
         capture("reordered")
         XCTAssert(isBefore("two", "three") && isBefore("three", "one"), "The first tab should be the last now")
+    }
+
+    /// Holding New Tab lists closed tabs, and the tab bar can stay for a single tab.
+    func testClosedTabsAndTabBar() {
+        app.launch()
+        type(address: "demo.example/one\n")
+        XCTAssert(heading("Page /one").waitForExistence(timeout: 5))
+        openNewTab()
+        address.typeText("demo.example/two\n")
+        XCTAssert(heading("Page /two").waitForExistence(timeout: 5))
+        capture("toolbar")
+        if isNarrow { app.buttons["All Tabs"].firstMatch.tap() }
+        app.buttons["Close Page /two"].firstMatch.tap()
+        if isNarrow { app.buttons["Done"].firstMatch.tap() }
+        XCTAssert(heading("Page /one").waitForExistence(timeout: 5))
+        app.buttons["New Tab"].firstMatch.press(forDuration: 1)
+        let closed = app.buttons["Page /two"].firstMatch
+        XCTAssert(closed.waitForExistence(timeout: 5))
+        capture("closed-tabs")
+        closed.tap()
+        XCTAssert(heading("Page /two").waitForExistence(timeout: 5))
+        guard !isNarrow else { return }
+
+        app.buttons["Close Page /two"].firstMatch.tap()
+        XCTAssert(app.buttons["Close Page /one"].firstMatch.waitForNonExistence(timeout: 5))
+        func toggle() {
+            app.buttons["Page"].firstMatch.tap()
+            app.buttons["Always Show Tab Bar"].firstMatch.tap()
+        }
+        toggle()
+        XCTAssert(app.buttons["Close Page /one"].firstMatch.waitForExistence(timeout: 5))
+        capture("single-tab")
+        toggle()
+        XCTAssert(app.buttons["Close Page /one"].firstMatch.waitForNonExistence(timeout: 5))
+        type(address: "demo.example/three\n")
+        XCTAssert(heading("Page /three").waitForExistence(timeout: 5), "A tap on the address should start typing")
     }
 
     /// A second window on an iPad has tabs of its own.
@@ -201,25 +237,17 @@ final class AgenaUITests: XCTestCase {
     func testStoreScreenshots() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["STORE"] != nil)
         app.launch()
-        func newTab() {
-            if app.buttons["New Tab"].firstMatch.exists, app.buttons["New Tab"].firstMatch.isHittable {
-                app.buttons["New Tab"].firstMatch.tap()
-            } else {
-                app.buttons["All Tabs"].firstMatch.tap()
-                app.buttons["New Tab"].firstMatch.tap()
-            }
-        }
         type(address: "library.example\n")
         XCTAssert(heading("The Reading Room").waitForExistence(timeout: 5))
         app.buttons["Page"].firstMatch.tap()
         app.buttons["Add Bookmark"].firstMatch.tap()
-        newTab()
+        openNewTab()
         type(address: "gopher://museum.example\n")
         XCTAssert(app.buttons["The cellar: mainframes"].firstMatch.waitForExistence(timeout: 5))
         app.buttons["Page"].firstMatch.tap()
         app.buttons["Add Bookmark"].firstMatch.tap()
         capture("store-2-gopher")
-        newTab()
+        openNewTab()
         type(address: "garden.example\n")
         XCTAssert(heading("The Slow Garden").waitForExistence(timeout: 5))
         app.buttons["Page"].firstMatch.tap()
@@ -301,7 +329,7 @@ final class AgenaUITests: XCTestCase {
     /// The bottom address bar of narrow screens: ways to cancel typing, and swiping between tabs.
     func testCompactAddressBar() throws {
         app.launch()
-        guard !app.buttons["New Tab"].firstMatch.exists else { throw XCTSkip("Needs a narrow screen") }
+        guard isNarrow else { throw XCTSkip("Needs a narrow screen") }
         type(address: "demo.example/one\n")
         XCTAssert(heading("Page /one").waitForExistence(timeout: 5))
         let first = "gemini://demo.example/one", second = "gemini://demo.example/two"
@@ -348,7 +376,7 @@ final class AgenaUITests: XCTestCase {
     /// Switching between tabs brings back the exact position, and only the visible page reacts.
     func testTabsKeepPosition() throws {
         app.launch()
-        guard !app.buttons["New Tab"].firstMatch.exists else { throw XCTSkip("Needs a narrow screen") }
+        guard isNarrow else { throw XCTSkip("Needs a narrow screen") }
         func scroll() { app.swipeUp(velocity: .slow); app.swipeUp(velocity: .slow); sleep(1) }
         func toTop(_ title: String) {
             app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.width / 2, dy: 8)).tap()
@@ -433,8 +461,10 @@ final class AgenaUITests: XCTestCase {
         XCTAssertEqual(address.value as? String, "drafted", "Typing should continue after folding")
     }
 
+    /// Whether the address bar is at the bottom.
+    private var isNarrow: Bool { app.frame.width < 600 }
+
     private func openNewTab() {
-        if !app.buttons["New Tab"].firstMatch.exists { app.buttons["All Tabs"].firstMatch.tap() }
         app.buttons["New Tab"].firstMatch.tap()
     }
 

@@ -1,10 +1,5 @@
 import SwiftUI
 
-extension FocusedValues {
-    /// The browser of the window that has the keyboard, for windows side by side on an iPad.
-    @Entry var browser: BrowserModel?
-}
-
 extension OpenWindowAction {
     static let browserID = "browser"
 
@@ -39,6 +34,10 @@ struct BrowserWindow: View {
     @State private var holder = Holder()
     @Environment(\.openWindow) private var openWindow
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dismissWindow) private var dismissWindow
+    #if os(iOS)
+    @Environment(\.appearsActive) private var appearsActive
+    #endif
 
     private var browser: BrowserModel {
         if let browser = holder.browser { return browser }
@@ -57,9 +56,8 @@ struct BrowserWindow: View {
     var body: some View {
         let browser = browser
         BrowserView(browser: browser)
-            .focusedSceneValue(\.browser, browser)
             #if os(macOS)
-            .frame(minWidth: 520, minHeight: 360)
+            .frame(minWidth: 560, minHeight: 360)
             .background { WindowObserver(browser: browser).accessibilityHidden(true) }
             // Addresses from other apps go to an open window instead of a new one.
             .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
@@ -71,8 +69,12 @@ struct BrowserWindow: View {
                 if !windows.isEmpty { browser.window?.makeKeyAndOrderFront(nil) }
             }
             #else
-            .onChange(of: scenePhase, initial: true) { _, phase in
-                if phase == .active { app.markAsUsed(browser) }
+            .onAppear {
+                browser.closeWindow = { dismissWindow(id: OpenWindowAction.browserID, value: id) }
+            }
+            // Of windows side by side, only the one being used appears active.
+            .onChange(of: scenePhase == .active && appearsActive, initial: true) { _, isActive in
+                if isActive { app.markAsUsed(browser) }
             }
             #endif
     }
@@ -94,9 +96,12 @@ private struct WindowObserver: NSViewRepresentable {
             removeObservers()
             guard let window, let browser else { return }
             browser.window = window
+            browser.closeWindow = { [weak window] in window?.close() }
             // After SwiftUI has given the window its default place.
             DispatchQueue.main.async {
                 browser.restoreFrame()
+                // A new window starts in the address field, which only suits an empty one.
+                if browser.selectedTab.displayedURL != nil { window.makeFirstResponder(nil) }
                 // It may have come to the front before this view was in it.
                 if window.isKeyWindow { browser.app.markAsUsed(browser) }
             }

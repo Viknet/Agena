@@ -52,6 +52,15 @@ struct CompactAddressBar: View {
                 .glassEffect(.regular.interactive(), in: .circle)
                 .accessibilityLabel("Cancel")
                 .transition(.scale.combined(with: .opacity))
+            } else {
+                NewTabButton(browser: browser)
+                    .labelStyle(.iconOnly)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .frame(width: 48, height: 48)
+                    .contentShape(.circle)
+                    .glassEffect(.regular.interactive(), in: .circle)
+                    .transition(.scale.combined(with: .opacity))
             }
         }
         .animation(.snappy(duration: 0.25), value: isEditing)

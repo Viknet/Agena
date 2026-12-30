@@ -4,7 +4,7 @@ import SwiftUI
 
 extension GeometryProxy {
     /// Horizontal extent of a fold that currently splits this view into left and right parts.
-    var verticalFold: ClosedRange<CGFloat>? {
+    nonisolated var verticalFold: ClosedRange<CGFloat>? {
         guard #available(anyAppleOS 27.1, *) else { return nil }
         return reservedRegions(kind: .division)
             .filter { $0.isActive && $0.frame.minX > 0 && $0.frame.maxX < size.width }

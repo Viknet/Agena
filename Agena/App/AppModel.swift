@@ -145,7 +145,11 @@ final class AppModel {
         if closedTabs.count > 20 { closedTabs.removeFirst() }
     }
 
-    func takeClosedTab() -> SessionSnapshot.Tab? { closedTabs.popLast() }
+    /// - Parameter index: Nil for the tab closed last.
+    func takeClosedTab(at index: Int? = nil) -> SessionSnapshot.Tab? {
+        guard let index else { return closedTabs.popLast() }
+        return closedTabs.indices.contains(index) ? closedTabs.remove(at: index) : nil
+    }
 
     // MARK: Session
 

@@ -8,6 +8,15 @@ import UIKit
 private typealias NativeRepresentable = UIViewRepresentable
 #endif
 
+#if os(macOS)
+extension ToolbarContent {
+    /// In a narrow window, other items move to the overflow menu first.
+    @ToolbarContentBuilder func staysVisible() -> some ToolbarContent {
+        if #available(macOS 26.1, *) { visibilityPriority(.high) } else { self }
+    }
+}
+#endif
+
 enum Pasteboard {
     static func copy(_ text: String) {
         #if os(macOS)

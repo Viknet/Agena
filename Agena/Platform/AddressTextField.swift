@@ -84,6 +84,14 @@ struct AddressTextField: UIViewRepresentable {
 #else
 import AppKit
 
+extension NSToolbar {
+    /// False when the address field has gone to the overflow menu.
+    var showsAddressField: Bool {
+        func contains(_ view: NSView) -> Bool { view is AddressTextField.Field || view.subviews.contains(where: contains) }
+        return visibleItems?.contains { $0.view.map(contains) ?? false } ?? false
+    }
+}
+
 /// The text field of the address bar. SwiftUI's focus state doesn't reach fields inside
 /// a toolbar, so this one handles focus and selection through AppKit.
 struct AddressTextField: NSViewRepresentable {

@@ -219,6 +219,23 @@ struct BrowserModelTests {
         #expect(second.history.visits.count == 3)
     }
 
+    @Test func anyClosedTabCanBeReopened() async throws {
+        let browser = browser()
+        try await visit(browser, "/0")
+        for number in 1..<4 {
+            browser.openInNewTab(url("/\(number)"), select: true)
+            try await settle(browser.selectedTab)
+        }
+        browser.tabs.dropFirst().forEach(browser.close)
+        #expect(browser.app.closedTabs.count == 3)
+        browser.reopenTab(at: 1)
+        #expect(browser.selectedTab.current?.url == url("/2"))
+        browser.reopenTab(at: 7)
+        #expect(browser.app.closedTabs.count == 2 && browser.tabs.count == 2)
+        browser.reopenTab()
+        #expect(browser.selectedTab.current?.url == url("/3"))
+    }
+
     @Test func tabsMove() async throws {
         let browser = browser()
         try await visit(browser, "/0")

@@ -31,6 +31,15 @@ final class BrowserModel: Identifiable {
     /// The window's place on the screen when it isn't known otherwise.
     @ObservationIgnored private var savedFrame: String?
 
+    /// Where a tab from another window would land if it was dropped now. The strip leaves a gap there.
+    var dropIndex: Int?
+    /// Counts the movements of such a tab, to tell a pause from its departure.
+    @ObservationIgnored var dropUpdates = 0
+    /// Where the strip is, if there is one.
+    @ObservationIgnored var strip: StripPosition?
+    /// Closes the window after its only tab has moved away.
+    @ObservationIgnored var closeWindow: () -> Void = {}
+
     /// Text being typed in the address field. Nil when it isn't being edited.
     var addressDraft: String?
     var showsOverview = false
@@ -149,13 +158,12 @@ final class BrowserModel: Identifiable {
         guard let index = tabs.firstIndex(where: { $0 === tab }) else { return }
         let isLast = tabs.count == 1
         remove(tab, at: index)
-        #if os(macOS)
-        if isLast { window?.close() }
-        #endif
+        if isLast { closeWindow() }
     }
 
-    func reopenTab() {
-        guard let snapshot = app.takeClosedTab() else { return }
+    /// - Parameter index: Nil for the tab closed last.
+    func reopenTab(at index: Int? = nil) {
+        guard let snapshot = app.takeClosedTab(at: index) else { return }
         insert(Tab(fetch: app.fetch, snapshot: snapshot), after: selectedTab, select: true)
     }
 
