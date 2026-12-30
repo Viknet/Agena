@@ -11,6 +11,12 @@ struct TabShortcuts: View {
     var body: some View {
         #if os(macOS)
         KeyMonitor { event in
+            // ⌘+ without ⇧, as on keyboards where plus shares a key with the equals sign.
+            if event.modifierFlags.intersection([.command, .shift, .control, .option]) == .command,
+               event.charactersIgnoringModifiers == "=" {
+                browser.app.style.zoomIn()
+                return true
+            }
             guard let offset = tabOffset(for: event) else { return false }
             browser.selectNeighbour(offset: offset)
             return true
@@ -22,6 +28,7 @@ struct TabShortcuts: View {
                 .keyboardShortcut("[", modifiers: [.command, .shift])
             Button("") { browser.selectNeighbour(offset: 1) }
                 .keyboardShortcut("]", modifiers: [.command, .shift])
+            Button("") { browser.app.style.zoomIn() }.keyboardShortcut("=")
         }
         .opacity(0)
         .accessibilityHidden(true)

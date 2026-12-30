@@ -73,6 +73,10 @@ struct AgenaApp: App {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { app.identities.refresh() } else { app.saveAll() }
         }
+
+        #if os(macOS)
+        Settings { SettingsView(app: app) }
+        #endif
     }
 }
 
@@ -123,6 +127,12 @@ struct BrowserCommands: Commands {
                 #endif
             }
         }
+        #if os(iOS)
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…") { app.front?.showsSettings = true }
+                .keyboardShortcut(",")
+        }
+        #endif
         // The system’s Close item would take ⌘W.
         CommandGroup(replacing: .saveItem) {}
 
@@ -137,6 +147,14 @@ struct BrowserCommands: Commands {
                 Button(front.tab?.showsSource == true ? "Hide Source" : "View Source") { front.tab?.showsSource.toggle() }
                     .keyboardShortcut("u")
                     .disabled(front.tab?.current?.page?.source == nil)
+                Divider()
+                Button("Zoom In") { app.style.zoomIn() }
+                    .keyboardShortcut("+")
+                Button("Zoom Out") { app.style.zoomOut() }
+                    .keyboardShortcut("-")
+                Button("Actual Size") { app.style.zoom = 1 }
+                    .keyboardShortcut("0")
+                Divider()
                 Button("Show All Tabs") { front.browser?.showsOverview.toggle() }
                     .keyboardShortcut("\\", modifiers: [.command, .shift])
                 Toggle("Always Show Tab Bar", isOn: $alwaysShowsTabBar)

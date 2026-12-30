@@ -15,6 +15,7 @@ struct MacInteractionTests {
         browser = try #require(app.browsers.first)
         window = try #require(browser.window)
         app.browsers.dropFirst().forEach { $0.window?.close() }
+        app.style = PageStyle()
         window.makeKeyAndOrderFront(nil)
         browser.showsOverview = false
         browser.showsLibrary = false
@@ -454,6 +455,49 @@ struct MacInteractionTests {
         #expect(browser.siteInfo?.connection == nil && browser.siteInfo?.url.isEncrypted == false)
         browser.siteInfo = nil
         try await pause(900)
+    }
+
+    /// Lets the page report where it really is, instead of what was saved.
+    private func measuredPosition() async throws -> ScrollAnchor? {
+        let entry = try #require(browser.selectedTab.current)
+        let page = try #require(pageViews.first { !isTransparent($0) })
+        let top = page.contentView.bounds.minY
+        entry.scroll = nil
+        for offset in [1.0, 0] {
+            page.contentView.scroll(to: NSPoint(x: 0, y: top + offset))
+            try await pause()
+        }
+        return entry.scroll
+    }
+
+    @Test func zoomKeepsPosition() async throws {
+        let app = browser.app
+        let entry = try #require(browser.selectedTab.current)
+        let page = try #require(pageViews.first)
+        for step in 1...10 {
+            page.contentView.scroll(to: NSPoint(x: 0, y: 234.5 * Double(step)))
+            page.reflectScrolledClipView(page.contentView)
+            try await pause(20)
+        }
+        try await pause()
+        let saved = try #require(entry.scroll)
+        func expectSamePlace(_ step: String) async throws {
+            try await pause(900)
+            let measured = try #require(try await measuredPosition())
+            #expect(measured.block == saved.block && abs(measured.fraction - saved.fraction) < 0.03, "\(step): \(measured) instead of \(saved)")
+            entry.scroll = saved
+        }
+        try await press(24, "=", .command)
+        try await press(24, "=", .command)
+        #expect(app.style.zoom == 1.25)
+        try await expectSamePlace("Larger")
+        app.style.zoom = 0.75
+        try await expectSamePlace("Smaller")
+        app.style.apply(.paper)
+        try await expectSamePlace("Justified, with other fonts")
+        #expect(!views(named: "NSTextView").isEmpty)
+        app.style = PageStyle()
+        try await expectSamePlace("Back")
     }
 
     /// The system hands over a page from another device.

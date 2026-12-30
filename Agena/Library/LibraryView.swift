@@ -122,20 +122,7 @@ struct LibraryView: View {
         }
     }
 
-    private var certificateRows: some View {
-        ForEach(identities) { identity in
-            NavigationLink {
-                IdentityDetail(identities: browser.identities, id: identity.id)
-            } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: identity.name).lineLimit(1)
-                    Text(verbatim: identity.scopes.isEmpty ? "Not in use"
-                         : identity.scopes.map(\.description).joined(separator: ", "))
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-            }
-        }
-    }
+    private var certificateRows: some View { IdentityRows(identities: browser.identities, items: identities) }
 
     private var historyRows: some View {
         ForEach(browser.history.matching(search)) { visit in

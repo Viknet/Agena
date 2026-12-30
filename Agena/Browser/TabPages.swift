@@ -11,6 +11,7 @@ struct TabPages: View {
         let selected: Tab.ID
         let tabs: [Tab.ID]
         let width: CGFloat
+        let style: PageStyle
     }
 
     var body: some View {
@@ -39,9 +40,11 @@ struct TabPages: View {
             width = $0
             browser.releaseHiddenTabs()
         }
-        .task(id: Situation(selected: browser.selectedTab.id, tabs: browser.tabs.map(\.id), width: width)) {
+        .task(id: Situation(selected: browser.selectedTab.id, tabs: browser.tabs.map(\.id), width: width,
+                            style: browser.app.style)) {
             await browser.prepareTabs()
         }
+        .overlay(alignment: .top) { ZoomIndicator(zoom: browser.app.style.zoom) }
         #if os(macOS)
         // Otherwise keys and Copy would still go to the page that was just hidden.
         .onChange(of: browser.selectedTab.id) {

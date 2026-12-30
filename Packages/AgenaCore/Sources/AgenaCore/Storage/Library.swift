@@ -88,7 +88,9 @@ public struct Visit: Codable, Hashable, Identifiable, Sendable {
 /// Visited pages, newest first, one entry per address.
 @MainActor @Observable
 public final class History {
-    public private(set) var visits: [Visit]
+    public private(set) var visits: [Visit] { didSet { urls = Set(visits.map(\.url)) } }
+    /// For quick lookups.
+    @ObservationIgnored private var urls: Set<PageURL> = []
     @ObservationIgnored private let file: JSONFile<[Visit]>
     @ObservationIgnored private let limit: Int
     @ObservationIgnored private var pendingSave: Task<Void, Never>?
@@ -97,6 +99,12 @@ public final class History {
         self.file = file
         self.limit = limit
         visits = file.load() ?? []
+        urls = Set(visits.map(\.url))
+    }
+
+    public func contains(_ url: PageURL) -> Bool {
+        // Reading the visits lets views notice changes.
+        !visits.isEmpty && urls.contains(url)
     }
 
     public func record(_ url: PageURL, title: String, date: Date = .now) {

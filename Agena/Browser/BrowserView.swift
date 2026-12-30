@@ -63,6 +63,9 @@ struct BrowserView: View {
         .onContinueUserActivity(Handoff.activityType) { receiver.continueReading($0) }
         .sheet(isPresented: $browser.showsOverview) { TabOverview(browser: browser) }
         .sheet(isPresented: $browser.showsLibrary) { LibraryView(browser: browser) }
+        #if os(iOS)
+        .sheet(isPresented: $browser.showsSettings) { SettingsView(app: browser.app) }
+        #endif
         .sheet(isPresented: $browser.showsAbout) { AboutView() }
         .sheet(item: $browser.identityRequest) { IdentityChooser(browser: browser, request: $0) }
         .sheet(item: $browser.siteInfo) { SiteInfoView(browser: browser, request: $0) }
@@ -228,6 +231,9 @@ struct PageMenu: View {
             }
             #if os(iOS)
             if sizeClass != .compact { Toggle("Always Show Tab Bar", isOn: $alwaysShowsTabBar) }
+            Button("Settings…", systemImage: "gearshape") { browser.showsSettings = true }
+            #else
+            SettingsLink { Label("Settings…", systemImage: "gearshape") }
             #endif
             Button("About Agena", systemImage: "info.circle") { browser.showsAbout = true }
         }

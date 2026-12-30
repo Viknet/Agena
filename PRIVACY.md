@@ -6,7 +6,7 @@ Agena doesn't collect any data. It has no analytics, no advertising and no serve
 
 ## What stays on your device
 
-- Bookmarks, history and open tabs. You can delete bookmarks and history in the Library.
+- Bookmarks, history, open tabs and your settings. You can delete bookmarks and history in the Library.
 - The fingerprints of server certificates, so that Agena notices when one changes.
 - Client certificates that you create or import, in the system keychain.
 - Answers to prompts that a site marks as private are never saved.

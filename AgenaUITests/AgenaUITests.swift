@@ -162,6 +162,47 @@ final class AgenaUITests: XCTestCase {
         XCTAssert(heading("Page /three").waitForExistence(timeout: 5), "A tap on the address should start typing")
     }
 
+    func testZoomAndSettings() {
+        app.launch()
+        type(address: "demo.example/one\n")
+        let paragraph = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Paragraph 1.'")).firstMatch
+        XCTAssert(paragraph.waitForExistence(timeout: 5))
+        let height = paragraph.frame.height
+        app.pinch(withScale: 1.8, velocity: 1.5)
+        sleep(2)
+        XCTAssertGreaterThan(paragraph.frame.height, height * 1.2, "Pinching should enlarge the text")
+        capture("zoomed")
+
+        func openSettings() {
+            app.buttons["Page"].firstMatch.tap()
+            app.buttons["Settings…"].firstMatch.tap()
+            XCTAssert(app.buttons["Lively"].waitForExistence(timeout: 5) || app.buttons["Certificates"].exists)
+        }
+        openSettings()
+        capture("settings")
+        app.buttons["Certificates"].firstMatch.tap()
+        XCTAssert(app.staticTexts["No Certificates"].waitForExistence(timeout: 5))
+        XCTAssert(app.buttons["Add Certificate"].firstMatch.exists)
+        app.buttons.matching(NSPredicate(format: "label IN {'Settings', 'Back'} AND identifier != 'chevron.backward'"))
+            .allElementsBoundByIndex.last { $0.isHittable }?.tap()
+        while !app.buttons["Lively"].isHittable { app.swipeUp(velocity: .slow) }
+        app.buttons["Lively"].tap()
+        app.buttons["Done"].firstMatch.tap()
+        type(address: "garden.example\n")
+        XCTAssert(heading("The Slow Garden").waitForExistence(timeout: 5))
+        capture("lively")
+        openSettings()
+        while !app.buttons["Paper"].isHittable { app.swipeUp(velocity: .slow) }
+        app.buttons["Paper"].tap()
+        for _ in 0..<2 { app.swipeUp() }
+        capture("settings-more")
+        // A folded iPhone Duo hides the bar while scrolling down.
+        if !app.buttons["Done"].exists { app.swipeDown() }
+        app.buttons["Done"].firstMatch.tap()
+        sleep(1)
+        capture("paper")
+    }
+
     /// The icon before the address tells how a site is protected, and never moves the address.
     func testSiteInformation() {
         app.launch()

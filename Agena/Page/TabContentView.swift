@@ -66,17 +66,22 @@ struct EntryPage: View {
                     .background(.yellow.opacity(0.25))
             }
         }
+        .modifier(PageAppearance(style: browser.app.style))
+    }
+
+    private func plainText(_ text: String) -> some View {
+        PlainTextView(text: text, style: browser.app.style).pageZoom(browser.app)
     }
 
     @ViewBuilder private func content(_ page: Page) -> some View {
         if tab.showsSource, entry === tab.current, let source = page.source {
-            PlainTextView(text: source)
+            plainText(source)
         } else {
             switch page.body {
             case .gemtext(let document):
                 GemtextView(browser: browser, tab: tab, entry: entry, document: document,
                             language: page.type.language)
-            case .plain(let text): PlainTextView(text: text)
+            case .plain(let text): plainText(text)
             case .image(let data): ImagePage(data: data, type: page.type, name: entry.fileName)
             case .file(let file, let size): FilePage(file: file, size: size, type: page.type)
             case .failure(let error): FailurePage(browser: browser, tab: tab, error: error)

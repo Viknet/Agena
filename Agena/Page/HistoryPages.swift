@@ -37,13 +37,16 @@ struct HistoryPages: View {
         }
     }
 
+    @Environment(\.colorScheme) private var scheme
+    private var pageColor: Color { browser.app.style.colors(for: scheme).background?.color ?? .page }
+
     var body: some View {
         ZStack {
             ForEach(visible) { entry in
                 EntryPage(browser: browser, tab: tab, entry: entry)
                     .background {
                         if swipe != nil {
-                            Color.page.shadow(color: .black.opacity(0.2), radius: 8).ignoresSafeArea()
+                            pageColor.shadow(color: .black.opacity(0.2), radius: 8).ignoresSafeArea()
                         }
                     }
                     .offset(x: offset(of: entry))

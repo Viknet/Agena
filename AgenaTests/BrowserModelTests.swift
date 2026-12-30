@@ -315,6 +315,52 @@ struct BrowserModelTests {
         #expect(browser().selectedTab.current?.url == url("/old"))
     }
 
+    @Test func styleIsKept() throws {
+        let app = app()
+        #expect(app.style == PageStyle())
+        app.style.apply(.paper)
+        app.style.textFont = .family("Georgia")
+        app.style.zoomIn()
+        #expect(self.app().style == app.style && app.style.zoom == 1.1)
+        // A file from an older version lacks newer settings, and may hold nonsense.
+        let old = try PageStyle(data: Data(#"{"zoom":99,"hasBoldLinks":true,"unknown":1}"#.utf8))
+        #expect(old.zoom == 3 && old.hasBoldLinks && old.hasLinkIcons)
+        #expect(throws: (any Error).self) { try PageStyle(data: Data("not json".utf8)) }
+    }
+
+    @Test func zoomSteps() {
+        var style = PageStyle()
+        for _ in 0..<20 { style.zoomIn() }
+        #expect(style.zoom == 3)
+        for _ in 0..<20 { style.zoomOut() }
+        #expect(style.zoom == 0.5)
+        style.zoom = 1
+        style.zoom(by: 1.234)
+        #expect(abs(style.zoom - 1.25) < 0.001)
+        style.zoomOut()
+        #expect(style.zoom == 1.1)
+        style.apply(.lively)
+        #expect(style.zoom == 1.1 && style.matches(.lively) && !style.matches(.standard))
+    }
+
+    @Test func textIsTidiedAndEmojiSplit() {
+        typealias Block = GemtextBlockView<LinkLabel>
+        #expect(Block.tidy("    Welcome  to\n\n  you\t all ") == "Welcome to\n\nyou all")
+        #expect(LinkLabel.split("🌒 Subspaces") == ("🌒", "Subspaces"))
+        #expect(LinkLabel.split("❤️ Code of conduct") == ("❤️", "Code of conduct"))
+        #expect(LinkLabel.split("1 comment") == (nil, "1 comment"))
+        #expect(LinkLabel.split("# tag") == (nil, "# tag"))
+        #expect(LinkLabel.split("🚀") == (nil, "🚀"))
+    }
+
+    @Test func visitedPagesAreKnown() async throws {
+        let browser = browser()
+        try await visit(browser, "/a")
+        #expect(browser.history.contains(url("/a")) && !browser.history.contains(url("/b")))
+        browser.history.clear()
+        #expect(!browser.history.contains(url("/a")))
+    }
+
     @Test func pageInFrontIsOffered() async throws {
         let app = app()
         let first = app.browser(for: UUID()), second = app.browser(for: UUID())

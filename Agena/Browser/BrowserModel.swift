@@ -45,6 +45,8 @@ final class BrowserModel: Identifiable {
     var showsOverview = false
     var showsLibrary = false
     var showsAbout = false
+    /// On the Mac, settings have a window of their own.
+    var showsSettings = false
     /// The page that the user is choosing a certificate for.
     var identityRequest: IdentityChooser.Request?
     /// The site whose connection the user is looking at.
@@ -245,6 +247,7 @@ final class BrowserModel: Identifiable {
     private func openFromSystem(_ url: PageURL, scroll: ScrollAnchor?) {
         showsOverview = false
         showsLibrary = false
+        showsSettings = false
         if selectedTab.current != nil { insert(Tab(fetch: app.fetch), after: selectedTab, select: true) }
         addressDraft = nil
         selectedTab.open(url, scroll: scroll)

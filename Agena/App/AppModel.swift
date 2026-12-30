@@ -1,6 +1,7 @@
 import AgenaCore
 import Foundation
 import Observation
+import os
 
 /// What all windows share: the library, trust in servers, and the list of windows itself.
 @Observable
@@ -8,6 +9,16 @@ final class AppModel {
     let bookmarks: Bookmarks
     let history: History
     let identities: Identities
+    /// How pages look, including the zoom.
+    var style: PageStyle {
+        didSet {
+            guard style != oldValue else { return }
+            saveStyle()
+            // Laying out hidden pages again with every step would make changes slow.
+            browsers.forEach { $0.releaseHiddenTabs() }
+        }
+    }
+    @ObservationIgnored private let styleFile: URL
     @ObservationIgnored let trustStore: TrustStore
     @ObservationIgnored let fetch: PageLoad
 
@@ -40,6 +51,8 @@ final class AppModel {
         let identities = identities
             ?? Identities(storage: fetch == nil ? KeychainIdentityStorage() : MemoryIdentityStorage())
         self.identities = identities
+        styleFile = directory.appending(path: "style.json")
+        style = (try? PageStyle(data: Data(contentsOf: styleFile))) ?? PageStyle()
         handoff = Handoff(isEnabled: fetch == nil)
         let cloud = fetch == nil ? ICloudStore() : nil
         bookmarks = Bookmarks(
@@ -141,6 +154,16 @@ final class AppModel {
 
     func browser(containing tab: Tab) -> BrowserModel? {
         browsers.first { $0.tabs.contains { $0 === tab } }
+    }
+
+    private func saveStyle() {
+        do {
+            try FileManager.default.createDirectory(
+                at: styleFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try JSONEncoder().encode(style).write(to: styleFile, options: .atomic)
+        } catch {
+            Logger(subsystem: "me.viknet.Agena", category: "storage").error("Can’t save the style: \(error)")
+        }
     }
 
     // MARK: Handoff

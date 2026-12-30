@@ -117,6 +117,27 @@ struct IdentityChooser: View {
     }
 }
 
+/// A list of certificates, each leading to its details.
+struct IdentityRows: View {
+    let identities: Identities
+    let items: [ClientIdentity]
+
+    var body: some View {
+        ForEach(items) { identity in
+            NavigationLink {
+                IdentityDetail(identities: identities, id: identity.id)
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: identity.name).lineLimit(1)
+                    Text(verbatim: identity.scopes.isEmpty ? "Not in use"
+                         : identity.scopes.map(\.description).joined(separator: ", "))
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+        }
+    }
+}
+
 /// Keychain problems are rare, but must not go unnoticed: they can mean a lost account.
 struct IdentityFailureAlert: ViewModifier {
     let identities: Identities

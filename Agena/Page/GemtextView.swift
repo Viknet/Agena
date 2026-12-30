@@ -6,6 +6,8 @@ import SwiftUI
 private final class BlockTracker {
     var frames: [Int: CGRect] = [:]
     var offset: CGFloat = 0
+    /// The style that the current position belongs to.
+    var style: PageStyle?
 
     /// The block at the top edge. Nil at the top of the page.
     var anchor: ScrollAnchor? {
@@ -27,6 +29,7 @@ struct GemtextView: View {
     /// The page stays invisible until its old position is back, so that its top doesn't flash.
     @State private var isPositioned: Bool
     @ScaledMetric(relativeTo: .body) private var textSize: CGFloat = 17
+    @State private var adjustment: Task<Void, Never>?
     @Environment(\.openURL) private var openURL
     @Environment(\.layoutDirection) private var systemDirection
 
@@ -39,18 +42,23 @@ struct GemtextView: View {
         _isPositioned = State(initialValue: entry.scroll == nil)
     }
 
+    private var style: PageStyle { browser.app.style }
+    private var size: CGFloat { textSize * style.zoom }
+
     var body: some View {
+        let style = style
         ScrollViewReader { reader in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     ForEach(Array(document.blocks.enumerated()), id: \.offset) { index, block in
-                        view(for: block)
-                            .frame(maxWidth: 720, alignment: .leading)
+                        GemtextBlockView(block: block, style: style, size: size, link: link)
+                            .frame(maxWidth: 720 * max(style.zoom, 1), alignment: .leading)
                             .frame(maxWidth: .infinity)
                             .onGeometryChange(for: CGRect.self) { $0.frame(in: .scrollView) } action: {
                                 tracker.frames[index] = $0
                                 // A hidden tab keeps the position it was left at.
-                                if isPositioned, browser.selectedTab === tab {
+                                // Nor does the position count while a new style is being laid out.
+                                if isPositioned, tracker.style == style, browser.selectedTab === tab {
                                     entry.scroll = tracker.anchor
                                     browser.app.scrollChanged()
                                 }
@@ -67,11 +75,24 @@ struct GemtextView: View {
             }
             .opacity(isPositioned ? 1 : 0)
             .task {
+                tracker.style = style
                 if !isPositioned { await restorePosition(reader) }
                 isPositioned = true
             }
+            .onChange(of: style) {
+                adjustment?.cancel()
+                // The same words stay at the top when their size changes.
+                if entry.scroll != nil { isPositioned = false }
+                adjustment = Task {
+                    await restorePosition(reader)
+                    guard !Task.isCancelled else { return }
+                    tracker.style = style
+                    isPositioned = true
+                }
+            }
         }
-        .font(.system(size: textSize))
+        .font(style.textFont.font(size: size))
+        .pageZoom(browser.app)
         .environment(\.layoutDirection, direction)
     }
 
@@ -109,88 +130,9 @@ struct GemtextView: View {
             ? .rightToLeft : .leftToRight
     }
 
-    @ViewBuilder private func view(for block: GemtextBlock) -> some View {
-        switch block {
-        case .text(let text):
-            Text(verbatim: text).lineSpacing(4).textSelection(.enabled)
-
-        case .heading(let level, let text):
-            Text(verbatim: text)
-                .font(.system(size: textSize * [1.75, 1.4, 1.15][level - 1], weight: .bold))
-                .padding(.top, level == 1 ? 8 : 12)
-                .textSelection(.enabled)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityHeading([.h1, .h2, .h3][level - 1])
-
-        case .list(let items):
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text(verbatim: "•").foregroundStyle(.secondary).accessibilityHidden(true)
-                        Text(verbatim: item).textSelection(.enabled)
-                    }
-                }
-            }
-
-        case .quote(let text):
-            Text(verbatim: text)
-                .italic()
-                .foregroundStyle(.secondary)
-                .textSelection(.enabled)
-                .padding(.leading, 16)
-                .overlay(alignment: .leading) { Capsule().fill(.tertiary).frame(width: 3) }
-
-        case .link(let reference, let label):
-            LinkRow(browser: browser, tab: tab, label: label ?? reference,
-                    target: LinkTarget(reference, relativeTo: entry.url), openURL: openURL)
-
-        case .menuText(let text, let columns):
-            MenuText(text: text, columns: columns, size: textSize * 0.82)
-
-        case .preformatted(let alt, let text):
-            ScrollView(.horizontal) {
-                Text(verbatim: text)
-                    .font(.system(size: textSize * 0.82, design: .monospaced))
-                    .fixedSize()
-                    .textSelection(.enabled)
-                    .padding(12)
-            }
-            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-            .environment(\.layoutDirection, .leftToRight)
-            .background(.quaternary.opacity(0.4), in: .rect(cornerRadius: 10))
-            // Reading ASCII art aloud is useless when its author described it.
-            .accessibilityElement(children: alt == nil ? .contain : .ignore)
-            .accessibilityLabel(Text(verbatim: alt ?? "Preformatted text"))
-        }
-    }
-}
-
-/// Text of a Gopher menu. Its lines must not wrap, because they often form tables and drawings,
-/// so narrow screens get smaller letters.
-private struct MenuText: View {
-    let text: String
-    let columns: Int
-    let size: CGFloat
-
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            ForEach([1, 0.9, 0.8, 0.7, 0.65, 0.6, 0.55, 0.5, 0.45] as [CGFloat], id: \.self) { line(scale: $0) }
-        }
-        .environment(\.layoutDirection, .leftToRight)
-    }
-
-    private func line(scale: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // As wide as the widest line of the whole menu, so all its parts get the same size.
-            Text(verbatim: String(repeating: "0", count: columns))
-                .lineLimit(1)
-                .fixedSize()
-                .frame(height: 0)
-                .hidden()
-                .accessibilityHidden(true)
-            Text(verbatim: text).textSelection(.enabled)
-        }
-        .font(.system(size: size * scale, design: .monospaced))
+    private func link(_ reference: String, _ label: String?) -> some View {
+        LinkRow(browser: browser, tab: tab, label: label ?? reference,
+                target: LinkTarget(reference, relativeTo: entry.url), page: entry.url, size: size, openURL: openURL)
     }
 }
 
@@ -199,6 +141,8 @@ private struct LinkRow: View {
     let tab: Tab
     let label: String
     let target: LinkTarget?
+    let page: PageURL
+    let size: CGFloat
     let openURL: OpenURLAction
 
     @Environment(\.openWindow) private var openWindow
@@ -223,6 +167,25 @@ private struct LinkRow: View {
         }
     }
 
+    private var destination: LinkLabel.Destination {
+        switch target {
+        case .page(.gopher): .gopher
+        case .page(let url): url.host == page.host ? .sameSite : .otherSite
+        case .external(let url):
+            switch url.scheme?.lowercased() {
+            case "http", "https": .web
+            case "mailto": .mail
+            default: .other
+            }
+        case nil: .other
+        }
+    }
+
+    private var isVisited: Bool {
+        guard browser.app.style.dimsVisitedLinks, case .page(let url) = target else { return false }
+        return browser.history.contains(url)
+    }
+
     private var isUsable: Bool {
         switch target {
         case .page: true
@@ -233,19 +196,8 @@ private struct LinkRow: View {
 
     var body: some View {
         Button(action: open) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Image(systemName: symbol)
-                    .font(.caption.bold())
-                    .foregroundStyle(.secondary)
-                    // Symbols differ in width, but labels should line up.
-                    .frame(minWidth: 16, alignment: .leading)
-                    .accessibilityHidden(true)
-                Text(verbatim: label)
-                    .foregroundStyle(isUsable ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                    .multilineTextAlignment(.leading)
-            }
-            .padding(.vertical, 3)
-            .contentShape(.rect)
+            LinkLabel(label: label, symbol: symbol, destination: destination, style: browser.app.style,
+                      size: size, isUsable: isUsable, isVisited: isVisited)
         }
         .buttonStyle(.plain)
         .disabled(!isUsable)
