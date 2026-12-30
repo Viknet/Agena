@@ -166,6 +166,10 @@ final class Tab: Identifiable {
         return entries.indices.contains(position) ? entries[position] : nil
     }
 
+    /// The folder that contains the page, which not every site has something at.
+    var enclosingURL: PageURL? { current?.url.parent }
+    var canGoUp: Bool { enclosingURL != nil }
+
     // MARK: Navigation
 
     /// - Parameter scroll: Where to start reading. Nil means the top.
@@ -190,6 +194,7 @@ final class Tab: Identifiable {
     }
 
     func goBack() { if canGoBack { move(to: index - 1) } }
+    func goUp() { if let enclosingURL { open(enclosingURL) } }
     func goForward() { if canGoForward { move(to: index + 1) } }
 
     func reload() {

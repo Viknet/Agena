@@ -74,7 +74,7 @@ nonisolated struct PageStyle: Codable, Equatable, Sendable {
     // MARK: Themes
 
     enum Theme: CaseIterable, Identifiable {
-        case standard, paper, lively
+        case standard, paper, lagrange
 
         var id: Self { self }
 
@@ -92,7 +92,8 @@ nonisolated struct PageStyle: Codable, Equatable, Sendable {
                                      link: RGB(0x8A4210), quote: RGB(0x6E5F4B), preformatted: RGB(0x4A3D2C))
                 style.dark = Colors(background: RGB(0x211C16), text: RGB(0xE4D9C6), heading: RGB(0xF0C48A),
                                     link: RGB(0xE8A264), quote: RGB(0xB5A791), preformatted: RGB(0xCFC2AD))
-            case .lively:
+            // In the manner of the browser of the same name.
+            case .lagrange:
                 style.alignsTextWithLinks = true
                 style.tidiesSpaces = true
                 style.hasBoldLinks = true

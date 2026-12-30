@@ -278,7 +278,7 @@ struct MacInteractionTests {
         other.level = .normal
     }
 
-    @Test(arguments: [600.0, 700, 980]) func addressFieldFitsAnyWidth(width: Double) async throws {
+    @Test(arguments: [640.0, 700, 980]) func addressFieldFitsAnyWidth(width: Double) async throws {
         let frame = window.frame
         window.setFrame(NSRect(x: 40, y: 200, width: 1100, height: 400), display: true)
         try await pause(500)

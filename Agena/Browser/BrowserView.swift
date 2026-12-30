@@ -7,6 +7,10 @@ struct BrowserView: View {
     @Environment(\.openURL) private var openURL
     @AppStorage(TabStrip.alwaysShownKey) private var alwaysShowsTabBar = false
 
+    #if os(iOS)
+    /// Like an iPhone mini.
+    @State private var isVeryNarrow = false
+    #endif
     #if os(macOS)
     @State private var windowWidth: CGFloat = 980
     @State private var hasAddressItem = true
@@ -51,6 +55,7 @@ struct BrowserView: View {
                 #endif
                 .navigationTitle(tab.title)
                 #if os(iOS)
+                .onGeometryChange(for: Bool.self) { $0.size.width < 390 } action: { isVeryNarrow = $0 }
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbarVisibility(presentation == .overview ? .hidden : .visible, for: .navigationBar)
                 #endif
@@ -105,7 +110,7 @@ struct BrowserView: View {
                 AddressField(browser: browser)
                     .padding(.horizontal, 10)
                     // The toolbar would leave out a flexible field instead of shrinking it.
-                    .frame(width: min(max(windowWidth - 390, 160), 640))
+                    .frame(width: min(max(windowWidth - 430, 160), 640))
             }
             .staysVisible()
         }
@@ -122,13 +127,29 @@ struct BrowserView: View {
             .staysHorizontal()
             ToolbarItemGroup(placement: .topBarTrailing) { actionButtons }
         } else {
-            ToolbarItemGroup(placement: .bottomBar) {
-                NavigationButtons(tab: browser.selectedTab)
-                Spacer()
-                libraryButton
-                PageMenu(browser: browser)
-                Spacer()
-                overviewButton
+            // Two groups, because every further gap would push buttons off small iPhones.
+            ToolbarItemGroup(placement: .bottomBar) { NavigationButtons(tab: browser.selectedTab) }
+            ToolbarSpacer(.flexible, placement: .bottomBar)
+            if isVeryNarrow {
+                // As separate items they would each get a circle, and the last ones an overflow menu.
+                ToolbarItem(placement: .bottomBar) {
+                    HStack(spacing: 0) {
+                        Group {
+                            libraryButton
+                            PageMenu(browser: browser)
+                            overviewButton
+                        }
+                        .labelStyle(.iconOnly)
+                        .frame(width: 44, height: 44)
+                        .contentShape(.rect)
+                    }
+                }
+            } else {
+                ToolbarItemGroup(placement: .bottomBar) {
+                    libraryButton
+                    PageMenu(browser: browser)
+                    overviewButton
+                }
             }
         }
         #endif
@@ -163,6 +184,9 @@ struct NavigationButtons: View {
         Button("Forward", systemImage: "chevron.forward") { tab.goForward() }
             .disabled(!tab.canGoForward)
             .help("Forward")
+        Button("Up", systemImage: "chevron.up") { tab.goUp() }
+            .disabled(!tab.canGoUp)
+            .help("Up to the Enclosing Folder")
     }
 }
 
@@ -217,9 +241,6 @@ struct PageMenu: View {
                 Button("Site Information…", systemImage: "lock") { browser.showSiteInfo() }
             }
             Divider()
-            if let parent = tab.current?.url.parent {
-                Button("Enclosing Folder", systemImage: "arrow.up") { tab.open(parent) }
-            }
             Button(tab.showsSource ? "Hide Source" : "View Source",
                    systemImage: "chevron.left.forwardslash.chevron.right") {
                 tab.showsSource.toggle()

@@ -162,6 +162,23 @@ final class AgenaUITests: XCTestCase {
         XCTAssert(heading("Page /three").waitForExistence(timeout: 5), "A tap on the address should start typing")
     }
 
+    func testUp() {
+        app.launch()
+        type(address: "demo.example/docs/one\n")
+        XCTAssert(heading("Page /docs/one").waitForExistence(timeout: 5))
+        for name in ["Back", "Forward", "Up", "Bookmarks and History", "Page", "All Tabs", "New Tab"] {
+            XCTAssert(app.buttons[name].firstMatch.isHittable, "\(name) should fit in the toolbar")
+        }
+        capture("up")
+        app.buttons["Up"].firstMatch.tap()
+        XCTAssert(heading("Page /docs/").waitForExistence(timeout: 5))
+        app.buttons["Up"].firstMatch.tap()
+        XCTAssert(heading("Page /").waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Up"].firstMatch.isEnabled)
+        app.buttons["Back"].firstMatch.tap()
+        XCTAssert(heading("Page /docs/").waitForExistence(timeout: 5))
+    }
+
     func testZoomAndSettings() {
         app.launch()
         type(address: "demo.example/one\n")
@@ -176,7 +193,7 @@ final class AgenaUITests: XCTestCase {
         func openSettings() {
             app.buttons["Page"].firstMatch.tap()
             app.buttons["Settings…"].firstMatch.tap()
-            XCTAssert(app.buttons["Lively"].waitForExistence(timeout: 5) || app.buttons["Certificates"].exists)
+            XCTAssert(app.buttons["Lagrange"].waitForExistence(timeout: 5) || app.buttons["Certificates"].exists)
         }
         openSettings()
         capture("settings")
@@ -185,12 +202,12 @@ final class AgenaUITests: XCTestCase {
         XCTAssert(app.buttons["Add Certificate"].firstMatch.exists)
         app.buttons.matching(NSPredicate(format: "label IN {'Settings', 'Back'} AND identifier != 'chevron.backward'"))
             .allElementsBoundByIndex.last { $0.isHittable }?.tap()
-        while !app.buttons["Lively"].isHittable { app.swipeUp(velocity: .slow) }
-        app.buttons["Lively"].tap()
+        while !app.buttons["Lagrange"].isHittable { app.swipeUp(velocity: .slow) }
+        app.buttons["Lagrange"].tap()
         app.buttons["Done"].firstMatch.tap()
         type(address: "garden.example\n")
         XCTAssert(heading("The Slow Garden").waitForExistence(timeout: 5))
-        capture("lively")
+        capture("lagrange")
         openSettings()
         while !app.buttons["Paper"].isHittable { app.swipeUp(velocity: .slow) }
         app.buttons["Paper"].tap()
@@ -217,8 +234,11 @@ final class AgenaUITests: XCTestCase {
             NSPredicate(format: "label CONTAINS 'TLS 1.3' OR value CONTAINS 'TLS 1.3'")).firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(app.keyboards.firstMatch.exists)
         capture("site-info")
-        // Short screens show it only after scrolling.
-        if !app.buttons["own-certificate"].firstMatch.exists { app.swipeUp() }
+        func showOwnCertificate() {
+            // Short screens show it only after scrolling.
+            if !app.buttons["own-certificate"].firstMatch.exists { app.swipeUp() }
+        }
+        showOwnCertificate()
         app.buttons["own-certificate"].firstMatch.tap()
         let name = app.textFields["certificate-name"]
         XCTAssert(name.waitForExistence(timeout: 5))
@@ -229,8 +249,12 @@ final class AgenaUITests: XCTestCase {
         XCTAssert(signedIn.waitForExistence(timeout: 5), "Both sheets should close")
         XCTAssertEqual(address.frame.minX, start, accuracy: 0.5)
         signedIn.tap()
+        XCTAssert(app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS 'TLS 1.3' OR value CONTAINS 'TLS 1.3'")).firstMatch.waitForExistence(timeout: 5))
+        showOwnCertificate()
         XCTAssert(app.buttons["own-certificate"].firstMatch.waitForExistence(timeout: 5))
         capture("site-info-signed-in")
+        if !app.buttons["Done"].exists { app.swipeDown() }
         app.buttons["Done"].firstMatch.tap()
 
         type(address: "gopher.example\n")

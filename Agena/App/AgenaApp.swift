@@ -170,11 +170,9 @@ struct BrowserCommands: Commands {
                 Button("Forward") { front.tab?.goForward() }
                     .keyboardShortcut("]")
                     .disabled(front.tab?.canGoForward != true)
-                Button("Enclosing Folder") {
-                    if let parent = front.tab?.current?.url.parent { front.tab?.open(parent) }
-                }
+                Button("Up") { front.tab?.goUp() }
                 .keyboardShortcut(.upArrow)
-                .disabled(front.tab?.current?.url.parent == nil)
+                .disabled(front.tab?.canGoUp != true)
                 Divider()
                 Button("Next Tab") { front.browser?.selectNeighbour(offset: 1) }
                     .keyboardShortcut(.tab, modifiers: .control)

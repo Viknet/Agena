@@ -54,6 +54,22 @@ struct BrowserModelTests {
         #expect(!tab.canGoForward)
     }
 
+    @Test func goingUp() async throws {
+        let browser = browser()
+        let tab = browser.selectedTab
+        #expect(!tab.canGoUp)
+        try await visit(browser, "/a/b/page.gmi?x")
+        for path in ["/a/b/", "/a/", "/"] {
+            #expect(tab.canGoUp)
+            tab.goUp()
+            try await settle(tab)
+            #expect(tab.current?.url == url(path))
+        }
+        #expect(!tab.canGoUp && tab.entries.count == 4, "Back leads down again")
+        tab.goUp()
+        #expect(!tab.isLoading)
+    }
+
     @Test func distantPagesLeaveMemoryAndReload() async throws {
         let browser = browser()
         let tab = browser.selectedTab
@@ -339,8 +355,8 @@ struct BrowserModelTests {
         #expect(abs(style.zoom - 1.25) < 0.001)
         style.zoomOut()
         #expect(style.zoom == 1.1)
-        style.apply(.lively)
-        #expect(style.zoom == 1.1 && style.matches(.lively) && !style.matches(.standard))
+        style.apply(.lagrange)
+        #expect(style.zoom == 1.1 && style.matches(.lagrange) && !style.matches(.standard))
     }
 
     @Test func textIsTidiedAndEmojiSplit() {

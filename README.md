@@ -5,6 +5,7 @@ A lightweight, native browser for the [Gemini protocol](https://geminiprotocol.n
 ## Features
 
 - Tabs that adapt to the width: a strip on Mac and iPad, a grid on iPhone. Drag tabs to change their order. Several windows on Mac and iPad, each with its own tabs: drag a tab onto another window, or out of the strip on a Mac. The address field can be dragged as well, and the tab bar can stay visible for a single tab. Hold New Tab for closed tabs. Open windows and tabs are restored at launch. Swipe from the screen edges, or with two fingers on a Mac trackpad, for Back and Forward. On an iPhone, swiping the address bar sideways switches tabs. Recent and neighbouring tabs stay laid out, so switching to them is immediate. On a Mac, a middle click opens a link in a background tab or closes a tab.
+- Back, Forward, and Up to the enclosing folder.
 - Page styles: themes, fonts, colors for light and dark, alignment, justified text and several link styles. Zoom by pinching or with ⌘+ and ⌘−.
 - Handoff: continue reading a page on another of your devices, at the same position.
 - Bookmarks that sync through iCloud, searchable history and address suggestions.
@@ -61,6 +62,10 @@ To add another tab layout, such as a vertical sidebar, add a case to `TabPresent
 ## Privacy
 
 Agena collects no data. See [PRIVACY.md](PRIVACY.md).
+
+## Credits
+
+The *Lagrange* theme follows the look of [Lagrange](https://gmi.skyjake.fi/lagrange/), a Gemini browser by Jaakko Keränen. It shares no code with it.
 
 ## License
 

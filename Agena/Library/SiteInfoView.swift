@@ -25,10 +25,8 @@ struct SiteInfoView: View {
         NavigationStack {
             Form {
                 summary
-                // The account symbol in the address field leads here, so an account comes first.
-                if identity != nil { ownCertificate }
                 if request.url.isEncrypted, certificate != nil { serverCertificate }
-                if identity == nil { ownCertificate }
+                ownCertificate
             }
             .formStyle(.grouped)
             .navigationTitle(Text(verbatim: request.url.host))

@@ -221,7 +221,7 @@ private struct ThemeSample: View {
         switch theme {
         case .standard: "Standard"
         case .paper: "Paper"
-        case .lively: "Lively"
+        case .lagrange: "Lagrange"
         }
     }
 
