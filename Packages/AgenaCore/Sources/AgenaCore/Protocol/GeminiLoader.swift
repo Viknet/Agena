@@ -13,12 +13,16 @@ public struct LoadedContent: Sendable {
     public let body: Body
     /// The server didn't end the response properly, so some of it may be missing.
     public let isPossiblyIncomplete: Bool
+    /// Nil for pages that came without encryption.
+    public var connection: ConnectionInfo?
 
-    public init(url: PageURL, type: MIMEType, body: Body, isPossiblyIncomplete: Bool = false) {
+    public init(url: PageURL, type: MIMEType, body: Body, isPossiblyIncomplete: Bool = false,
+                connection: ConnectionInfo? = nil) {
         self.url = url
         self.type = type
         self.body = body
         self.isPossiblyIncomplete = isPossiblyIncomplete
+        self.connection = connection
     }
 }
 
@@ -59,9 +63,12 @@ public struct GeminiLoader: Sendable {
             case .input:
                 return .input(url: .gemini(url), prompt: header.meta, isSensitive: header.isSensitiveInput)
             case .success:
-                return .content(try await exchange.readBody(
+                let connection = exchange.info
+                var content = try await exchange.readBody(
                     url: .gemini(url), type: MIMEType(meta: header.meta), start: &rest,
-                    memoryLimit: memoryLimit, progress: progress))
+                    memoryLimit: memoryLimit, progress: progress)
+                content.connection = connection
+                return .content(content)
             case .redirect:
                 guard !header.meta.isEmpty, let target = LinkTarget(header.meta, relativeTo: .gemini(url)) else {
                     throw GeminiError.invalidRedirect(header.meta)

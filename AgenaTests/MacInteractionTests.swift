@@ -438,6 +438,24 @@ struct MacInteractionTests {
         sequence(first: view, next: \.superview).contains { $0.alphaValue == 0 }
     }
 
+    @Test func siteInformationFollowsThePage() async throws {
+        #expect(browser.certificateChange == nil)
+        browser.showSiteInfo()
+        let info = try #require(browser.siteInfo)
+        #expect(info.connection?.tlsVersion == "TLS 1.3" && info.url == url("/one"))
+        try await pause(900)
+        let sheet = try #require(window.attachedSheet)
+        try await press(53, "\u{1B}", in: sheet)
+        try await pause(600)
+        #expect(browser.siteInfo == nil)
+        browser.open(try PageURL("gopher://e.org/"))
+        for _ in 0..<200 where browser.selectedTab.isLoading { try await pause(5) }
+        browser.showSiteInfo()
+        #expect(browser.siteInfo?.connection == nil && browser.siteInfo?.url.isEncrypted == false)
+        browser.siteInfo = nil
+        try await pause(900)
+    }
+
     /// The system hands over a page from another device.
     @Test(arguments: ["page", nil]) func handoffOpensPageAtPosition(identifier: String?) async throws {
         let activity = NSUserActivity(activityType: Handoff.activityType)

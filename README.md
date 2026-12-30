@@ -9,6 +9,7 @@ A lightweight, native browser for the [Gemini protocol](https://geminiprotocol.n
 - Bookmarks that sync through iCloud, searchable history and address suggestions.
 - Gopher menus, texts, searches and files. An open lock marks these pages, because Gopher isn't encrypted.
 - Input prompts, redirects, images, and downloads with Save and Share.
+- An icon before the address shows how the site is protected, and opens details about the server's certificate and your own.
 - Trust on first use: Agena remembers each server's certificate and stops before sending anything if it changes.
 - Client certificates for sites with accounts: create, choose, import and export them. Each one is sent only to the places you pick, and iCloud Keychain syncs them in builds signed with an Apple developer account.
 - Answers to private prompts are never written to disk.

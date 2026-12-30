@@ -47,6 +47,8 @@ final class BrowserModel: Identifiable {
     var showsAbout = false
     /// The page that the user is choosing a certificate for.
     var identityRequest: IdentityChooser.Request?
+    /// The site whose connection the user is looking at.
+    var siteInfo: SiteInfoView.Request?
 
     /// Tabs whose pages are laid out, whether visible or not.
     private var liveIDs: Set<Tab.ID> = []
@@ -291,6 +293,23 @@ final class BrowserModel: Identifiable {
     func trust(_ change: CertificateChange) {
         app.trustStore.accept(change)
         selectedTab.reload()
+    }
+
+    /// The certificate change that stopped the current page.
+    var certificateChange: CertificateChange? {
+        guard !selectedTab.isLoading, case .failure(.certificateChanged(let change)) = selectedTab.current?.page?.body
+        else { return nil }
+        return change
+    }
+
+    func showSiteInfo() {
+        guard let url = selectedTab.displayedURL else { return }
+        var trusted: ServerCertificate?
+        if case .gemini(let url) = url { trusted = app.trustStore.certificate(host: url.host, port: url.port) }
+        // While another page loads, the current one says nothing about it.
+        let connection = selectedTab.isLoading ? nil : selectedTab.current?.page?.connection
+        siteInfo = SiteInfoView.Request(
+            url: url, tab: selectedTab, connection: connection, trusted: trusted, change: certificateChange)
     }
 
     /// The Gemini page that a certificate can be chosen for.

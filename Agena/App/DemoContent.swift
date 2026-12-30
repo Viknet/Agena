@@ -55,7 +55,16 @@ enum DemoContent {
         default: return nil
         }
         return url.path.hasPrefix("/account") ? nil
-            : LoadedContent(url: url, type: .gemtext, body: .text(Data(text.utf8)))
+            : LoadedContent(url: url, type: .gemtext, body: .text(Data(text.utf8)), connection: connection(url))
+    }
+
+    private nonisolated static func connection(_ url: PageURL) -> ConnectionInfo {
+        let start = Date(timeIntervalSince1970: 1_780_000_000)
+        return ConnectionInfo(
+            certificate: ServerCertificate(
+                fingerprint: String(repeating: "5f0c9a7be21d4836", count: 4), expiry: start + 10 * 365 * 86_400,
+                trustedSince: start + 30 * 86_400),
+            name: url.host, validFrom: start, tlsVersion: "TLS 1.3")
     }
 
     static func app() -> AppModel? {
@@ -100,7 +109,7 @@ enum DemoContent {
             let body = (1...60).map { "Paragraph \($0). " + String(repeating: "Lorem ipsum dolor sit amet. ", count: 8) }
             let page = "# Page \(url.path)\n\(answer)=> /ask Ask me\n=> /two Second page\n```Wide\n\(String(repeating: "wide ", count: 60))\n```\n"
                 + body.joined(separator: "\n=> /two More\n")
-            return .content(LoadedContent(url: url, type: .gemtext, body: .text(Data(page.utf8))))
+            return .content(LoadedContent(url: url, type: .gemtext, body: .text(Data(page.utf8)), connection: connection(url)))
         }
     }
 }

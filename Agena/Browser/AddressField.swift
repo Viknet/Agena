@@ -24,23 +24,42 @@ struct AddressField: View {
         if browser.openAddress() { isFocused = false } else { isInvalid = true }
     }
 
+    /// Always takes the same space, so that the address stays in place.
+    @ViewBuilder private var siteButton: some View {
+        let url = browser.selectedTab.displayedURL
+        let identity = browser.identityURL.flatMap { browser.identities.identity(for: .gemini($0)) }
+        Group {
+            if isFocused || url == nil {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+            } else if browser.certificateChange != nil {
+                siteButton("Site Information", "lock.trianglebadge.exclamationmark", .orange, "Certificate changed")
+            } else if let identity {
+                siteButton("Certificate: \(identity.name)", "person.crop.circle.fill", .accentColor, "Encrypted")
+            } else if url?.isEncrypted == false {
+                siteButton("Site Information", "lock.open", .secondary, "Not encrypted")
+            } else {
+                siteButton("Site Information", "lock", .secondary, "Encrypted")
+            }
+        }
+        .font(.subheadline)
+        .frame(width: 20)
+    }
+
+    private func siteButton(
+        _ label: LocalizedStringKey, _ symbol: String, _ color: Color, _ value: LocalizedStringKey
+    ) -> some View {
+        Button { browser.showSiteInfo() } label: {
+            Image(systemName: symbol).foregroundStyle(color).frame(width: 28, height: 28).contentShape(.rect)
+        }
+        .help("Site Information")
+        .accessibilityLabel(label)
+        .accessibilityValue(value)
+    }
+
     var body: some View {
         let tab = browser.selectedTab
         HStack(spacing: 8) {
-            if !isFocused, tab.displayedURL?.isEncrypted == false {
-                Image(systemName: "lock.open")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .help("Gopher pages aren’t encrypted")
-                    .accessibilityLabel("Not encrypted")
-            }
-            if !isFocused, let url = browser.identityURL, let identity = browser.identities.identity(for: .gemini(url)) {
-                Button("Certificate: \(identity.name)", systemImage: "person.crop.circle.fill") {
-                    browser.chooseIdentity(for: url)
-                }
-                .foregroundStyle(.tint)
-                .help("This site gets your certificate “\(identity.name)”")
-            }
+            siteButton
             AddressTextField(
                 text: text, isFocused: $isFocused, isInvalid: isInvalid, showsClearButton: isCompact,
                 selectsAll: browser.addressDraft ?? pageAddress == pageAddress, onSubmit: submit)

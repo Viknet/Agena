@@ -169,6 +169,30 @@ struct TrustTests {
         #expect(store.check(new, host: "h", port: 1965, now: .now + 1500) == nil)
     }
 
+    @Test func remembersSinceWhen() throws {
+        let file = JSONFile<[String: ServerCertificate]>(directory: temporaryDirectory(), name: "trust")
+        let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        let old = ServerCertificate(fingerprint: "aa", expiry: start + 1000)
+        let store = TrustStore(file: file)
+        _ = store.check(old, host: "h", port: 1965, now: start)
+        _ = store.check(old, host: "h", port: 1965, now: start + 500)
+        #expect(TrustStore(file: file).certificate(host: "h", port: 1965)?.trustedSince == start)
+        let change = try #require(store.check(new, host: "h", port: 1965, now: start + 600))
+        store.accept(change, now: start + 700)
+        #expect(store.certificate(host: "h", port: 1965)?.trustedSince == start + 700)
+        #expect(store.certificate(host: "h", port: 1966) == nil)
+    }
+
+    @Test func readsOldFiles() throws {
+        let directory = temporaryDirectory()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let file = JSONFile<[String: ServerCertificate]>(directory: directory, name: "trust")
+        try Data(#"{"h:1965":{"fingerprint":"aa","expiry":99999999999}}"#.utf8).write(to: file.url)
+        let store = TrustStore(file: file)
+        #expect(store.check(new, host: "h", port: 1965) != nil, "Trust from before must still count")
+        #expect(store.certificate(host: "h", port: 1965)?.trustedSince == nil)
+    }
+
     @Test func persists() {
         let file = JSONFile<[String: ServerCertificate]>(directory: temporaryDirectory(), name: "trust")
         _ = TrustStore(file: file).check(old, host: "h", port: 1965)

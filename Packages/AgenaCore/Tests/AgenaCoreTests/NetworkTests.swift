@@ -172,6 +172,19 @@ struct NetworkTests {
         #expect(server.requests == ["gemini://localhost:\(server.port)/a?b\r\n"])
     }
 
+    @Test func describesConnection() async throws {
+        let server = try await TestServer { _ in .init(chunks: ["20 text/gemini\r\nHi"]) }
+        let loader = loader()
+        let first = try #require(try content(try await loader.load(try url(server))).connection)
+        #expect(first.name == "localhost" && first.tlsVersion == "TLS 1.3")
+        #expect(first.certificate.fingerprint.count == 64)
+        #expect(abs(try #require(first.validFrom).timeIntervalSinceNow) < 86_400)
+        #expect(first.certificate.expiry > .now + 28 * 86_400)
+        #expect(abs(try #require(first.certificate.trustedSince).timeIntervalSinceNow) < 60)
+        let second = try content(try await loader.load(try url(server))).connection
+        #expect(second == first, "The date of the first visit should stay")
+    }
+
     @Test func reportsTruncation() async throws {
         let server = try await TestServer { _ in
             .init(chunks: ["20 text/plain\r\npartial"], ending: .abrupt)

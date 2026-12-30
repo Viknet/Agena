@@ -12,6 +12,8 @@ struct IdentityChooser: View {
 
     let browser: BrowserModel
     let request: Request
+    /// Set when this is part of another sheet, which it should close at the end.
+    var onFinish: (() -> Void)?
     @State private var usesWholeSite = false
     @State private var name = ""
     @Environment(\.dismiss) private var dismiss
@@ -21,57 +23,68 @@ struct IdentityChooser: View {
     private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    if request.url.path != "/" {
-                        Picker("Use for", selection: $usesWholeSite) {
-                            Text("This page and pages below it").tag(false)
-                            Text("The whole site").tag(true)
-                        }
-                    }
-                } footer: {
-                    Text("A certificate works like an account without a password. \(request.url.host) can recognise you by it on every visit.")
-                }
-                if !identities.items.isEmpty {
-                    Section("Your Certificates") {
-                        ForEach(identities.items) { identity in
-                            Button { use(identity) } label: { row(identity) }
-                                .buttonStyle(.plain)
-                                .accessibilityAddTraits(identity.id == current?.id ? .isSelected : [])
-                        }
+        Group {
+            if onFinish != nil {
+                form
+            } else {
+                NavigationStack {
+                    form.toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                     }
                 }
-                Section {
-                    TextField("Name", text: $name, prompt: Text("Name"))
-                        .accessibilityIdentifier("certificate-name")
-                        .onSubmit(create)
-                    Button("Create and Use", action: create).disabled(trimmedName.isEmpty)
-                } header: {
-                    Text("New Certificate")
-                } footer: {
-                    Text("The site can see this name.")
+                #if os(macOS)
+                .frame(width: 460, height: 440)
+                #endif
+            }
+        }
+        .modifier(IdentityFailureAlert(identities: identities))
+    }
+
+    private var form: some View {
+        Form {
+            Section {
+                if request.url.path != "/" {
+                    Picker("Use for", selection: $usesWholeSite) {
+                        Text("This page and pages below it").tag(false)
+                        Text("The whole site").tag(true)
+                    }
                 }
-                if current != nil {
-                    Section {
-                        Button("Stop Using Certificate Here", role: .destructive) {
-                            identities.stopUsing(for: request.url)
-                            finish()
-                        }
+            } footer: {
+                Text("A certificate works like an account without a password. \(request.url.host) can recognise you by it on every visit.")
+            }
+            if !identities.items.isEmpty {
+                Section("Your Certificates") {
+                    ForEach(identities.items) { identity in
+                        Button { use(identity) } label: { row(identity) }
+                            .buttonStyle(.plain)
+                            .accessibilityAddTraits(identity.id == current?.id ? .isSelected : [])
                     }
                 }
             }
-            .formStyle(.grouped)
-            .navigationTitle("Certificate")
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            Section {
+                TextField("Name", text: $name, prompt: Text("Name"))
+                    .accessibilityIdentifier("certificate-name")
+                    .onSubmit(create)
+                Button("Create and Use", action: create).disabled(trimmedName.isEmpty)
+            } header: {
+                Text("New Certificate")
+            } footer: {
+                Text("The site can see this name.")
+            }
+            if current != nil {
+                Section {
+                    Button("Stop Using Certificate Here", role: .destructive) {
+                        identities.stopUsing(for: request.url)
+                        finish()
+                    }
+                }
+            }
         }
-        .modifier(IdentityFailureAlert(identities: identities))
-        #if os(macOS)
-        .frame(width: 460, height: 440)
-        #endif
+        .formStyle(.grouped)
+        .navigationTitle("Certificate")
+            #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+            #endif
     }
 
     private func row(_ identity: ClientIdentity) -> some View {
@@ -99,7 +112,7 @@ struct IdentityChooser: View {
 
     private func finish() {
         guard identities.failure == nil else { return }
-        dismiss()
+        if let onFinish { onFinish() } else { dismiss() }
         request.tab.reload()
     }
 }

@@ -162,6 +162,46 @@ final class AgenaUITests: XCTestCase {
         XCTAssert(heading("Page /three").waitForExistence(timeout: 5), "A tap on the address should start typing")
     }
 
+    /// The icon before the address tells how a site is protected, and never moves the address.
+    func testSiteInformation() {
+        app.launch()
+        let start = address.frame.minX
+        type(address: "demo.example/one\n")
+        XCTAssert(heading("Page /one").waitForExistence(timeout: 5))
+        let button = app.buttons["Site Information"].firstMatch
+        XCTAssertEqual(button.value as? String, "Encrypted")
+        XCTAssertEqual(address.frame.minX, start, accuracy: 0.5)
+        button.tap()
+        XCTAssert(app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS 'TLS 1.3' OR value CONTAINS 'TLS 1.3'")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        capture("site-info")
+        // Short screens show it only after scrolling.
+        if !app.buttons["own-certificate"].firstMatch.exists { app.swipeUp() }
+        app.buttons["own-certificate"].firstMatch.tap()
+        let name = app.textFields["certificate-name"]
+        XCTAssert(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("Ada")
+        app.buttons["Create and Use"].tap()
+        let signedIn = app.buttons["Certificate: Ada"].firstMatch
+        XCTAssert(signedIn.waitForExistence(timeout: 5), "Both sheets should close")
+        XCTAssertEqual(address.frame.minX, start, accuracy: 0.5)
+        signedIn.tap()
+        XCTAssert(app.buttons["own-certificate"].firstMatch.waitForExistence(timeout: 5))
+        capture("site-info-signed-in")
+        app.buttons["Done"].firstMatch.tap()
+
+        type(address: "gopher.example\n")
+        XCTAssert(button.waitForExistence(timeout: 5))
+        XCTAssertEqual(button.value as? String, "Not encrypted")
+        XCTAssertEqual(address.frame.minX, start, accuracy: 0.5)
+        button.tap()
+        XCTAssert(app.descendants(matching: .any).matching(
+            NSPredicate(format: "label BEGINSWITH 'Not Encrypted'")).firstMatch.waitForExistence(timeout: 5))
+        capture("site-info-gopher")
+    }
+
     /// The address field shows whether the page is bookmarked.
     func testBookmarkButton() {
         app.launch()
@@ -291,7 +331,7 @@ final class AgenaUITests: XCTestCase {
         let title = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Menu /'")).firstMatch
         XCTAssert(title.waitForExistence(timeout: 5))
         XCTAssertEqual(address.value as? String, "gopher://gopher.example/")
-        XCTAssert(app.images["Not encrypted"].exists)
+        XCTAssertEqual(app.buttons["Site Information"].firstMatch.value as? String, "Not encrypted")
         XCTAssertLessThanOrEqual(title.frame.maxX, app.frame.maxX, "The menu should fit the screen")
         capture("gopher")
         app.buttons["Search"].firstMatch.tap()

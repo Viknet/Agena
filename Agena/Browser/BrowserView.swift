@@ -65,6 +65,7 @@ struct BrowserView: View {
         .sheet(isPresented: $browser.showsLibrary) { LibraryView(browser: browser) }
         .sheet(isPresented: $browser.showsAbout) { AboutView() }
         .sheet(item: $browser.identityRequest) { IdentityChooser(browser: browser, request: $0) }
+        .sheet(item: $browser.siteInfo) { SiteInfoView(browser: browser, request: $0) }
         .sheet(item: $tab.prompt) { PromptView(tab: tab, prompt: $0) }
         .alert(leavesApp ? "Open in Another App?" : "Leave This Site?", isPresented: .init(
             get: { tab.externalURL != nil }, set: { if !$0 { tab.externalURL = nil } }
@@ -209,8 +210,8 @@ struct PageMenu: View {
                     Pasteboard.copy(entry.displayURL.string)
                 }
             }
-            if let url = browser.identityURL {
-                Button("Certificate…", systemImage: "person.crop.circle") { browser.chooseIdentity(for: url) }
+            if tab.displayedURL != nil {
+                Button("Site Information…", systemImage: "lock") { browser.showSiteInfo() }
             }
             Divider()
             if let parent = tab.current?.url.parent {

@@ -31,6 +31,8 @@ struct Page {
     var body: Body
     var type = MIMEType.gemtext
     var isPossiblyIncomplete = false
+    /// Nil without encryption, and for errors.
+    var connection: ConnectionInfo?
 
     /// The original text, for View Source.
     var source: String? {
@@ -317,6 +319,7 @@ final class Tab: Identifiable {
         } catch {
             body = .failure(error as? GeminiError ?? .connection(error.localizedDescription))
         }
-        return Page(body: body, type: content.type, isPossiblyIncomplete: content.isPossiblyIncomplete)
+        return Page(body: body, type: content.type, isPossiblyIncomplete: content.isPossiblyIncomplete,
+                    connection: content.connection)
     }
 }

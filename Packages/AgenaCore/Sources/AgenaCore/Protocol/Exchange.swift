@@ -42,8 +42,8 @@ final class Exchange: Sendable {
         self.host = host
         self.port = port
         self.idleTimeout = idleTimeout
-        let rejection = Rejection()
-        self.rejection = rejection
+        let handshake = Handshake()
+        self.handshake = handshake
         strictURL = if case .tls(_, let credential?) = security, !credential.allowsOldEncryption {
             credential.url
         } else {
@@ -52,7 +52,7 @@ final class Exchange: Sendable {
         let parameters = switch security {
         case .tls(let trust, let credential):
             NWParameters(tls: Self.tls(host: host, port: port, trust: trust, credential: credential,
-                                       rejection: rejection, queue: queue))
+                                       handshake: handshake, queue: queue))
         case .none:
             NWParameters.tcp
         }
@@ -63,7 +63,7 @@ final class Exchange: Sendable {
 
     private static func tls(
         host: String, port: UInt16, trust: TrustStore, credential: Credential?,
-        rejection: Rejection, queue: DispatchQueue
+        handshake: Handshake, queue: DispatchQueue
     ) -> NWProtocolTLS.Options {
         let tls = NWProtocolTLS.Options()
         let options = tls.securityProtocolOptions
@@ -78,20 +78,38 @@ final class Exchange: Sendable {
             let secTrust = sec_trust_copy_ref(secTrust).takeRetainedValue()
             guard let chain = SecTrustCopyCertificateChain(secTrust) as? [SecCertificate],
                   let leaf = chain.first else { return complete(false) }
-            if let change = trust.check(ServerCertificate(leaf), host: host, port: port) {
-                rejection.change.withLock { $0 = change }
+            var info = ConnectionInfo(leaf)
+            if let change = trust.check(info.certificate, host: host, port: port) {
+                handshake.change.withLock { $0 = change }
                 complete(false)
             } else {
+                info.certificate = trust.certificate(host: host, port: port) ?? info.certificate
+                handshake.info.withLock { $0 = info }
                 complete(true)
             }
         }, queue)
         return tls
     }
 
-    private final class Rejection: Sendable {
+    /// What the certificate check found out.
+    private final class Handshake: Sendable {
         let change = Mutex<CertificateChange?>(nil)
+        let info = Mutex<ConnectionInfo?>(nil)
     }
-    private let rejection: Rejection
+    private let handshake: Handshake
+
+    /// Nil without encryption, or before the connection is open.
+    var info: ConnectionInfo? {
+        guard var info = handshake.info.withLock({ $0 }) else { return nil }
+        if let metadata = connection.metadata(definition: NWProtocolTLS.definition) as? NWProtocolTLS.Metadata {
+            switch sec_protocol_metadata_get_negotiated_tls_protocol_version(metadata.securityProtocolMetadata) {
+            case .TLSv12: info.tlsVersion = "TLS 1.2"
+            case .TLSv13: info.tlsVersion = "TLS 1.3"
+            default: break
+            }
+        }
+        return info
+    }
 
     /// Connects, checks the certificate if there is one, then sends the request.
     func open(sending request: Data) async throws {
@@ -198,7 +216,7 @@ final class Exchange: Sendable {
     }
 
     private func translate(_ error: NWError) -> GeminiError {
-        if let change = rejection.change.withLock({ $0 }) { return .certificateChanged(change) }
+        if let change = handshake.change.withLock({ $0 }) { return .certificateChanged(change) }
         switch error {
         case .dns:
             return .connection("The server “\(host)” can’t be found.")
