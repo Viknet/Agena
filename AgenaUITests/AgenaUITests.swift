@@ -162,6 +162,24 @@ final class AgenaUITests: XCTestCase {
         XCTAssert(heading("Page /three").waitForExistence(timeout: 5), "A tap on the address should start typing")
     }
 
+    /// The address field shows whether the page is bookmarked.
+    func testBookmarkButton() {
+        app.launch()
+        XCTAssertFalse(app.buttons["Add Bookmark"].exists, "There is nothing to bookmark yet")
+        type(address: "demo.example/one\n")
+        XCTAssert(heading("Page /one").waitForExistence(timeout: 5))
+        app.buttons["Add Bookmark"].firstMatch.tap()
+        XCTAssert(app.buttons["Remove Bookmark"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "The button should not start typing")
+        capture("bookmarked")
+        type(address: "demo.example/two\n")
+        XCTAssert(heading("Page /two").waitForExistence(timeout: 5))
+        XCTAssert(app.buttons["Add Bookmark"].firstMatch.waitForExistence(timeout: 5))
+        app.buttons["Back"].firstMatch.tap()
+        app.buttons["Remove Bookmark"].firstMatch.tap()
+        XCTAssert(app.buttons["Add Bookmark"].firstMatch.waitForExistence(timeout: 5))
+    }
+
     /// A second window on an iPad has tabs of its own.
     func testWindows() throws {
         app.launch()
@@ -239,18 +257,15 @@ final class AgenaUITests: XCTestCase {
         app.launch()
         type(address: "library.example\n")
         XCTAssert(heading("The Reading Room").waitForExistence(timeout: 5))
-        app.buttons["Page"].firstMatch.tap()
         app.buttons["Add Bookmark"].firstMatch.tap()
         openNewTab()
         type(address: "gopher://museum.example\n")
         XCTAssert(app.buttons["The cellar: mainframes"].firstMatch.waitForExistence(timeout: 5))
-        app.buttons["Page"].firstMatch.tap()
         app.buttons["Add Bookmark"].firstMatch.tap()
         capture("store-2-gopher")
         openNewTab()
         type(address: "garden.example\n")
         XCTAssert(heading("The Slow Garden").waitForExistence(timeout: 5))
-        app.buttons["Page"].firstMatch.tap()
         app.buttons["Add Bookmark"].firstMatch.tap()
         sleep(1)
         capture("store-1-page")

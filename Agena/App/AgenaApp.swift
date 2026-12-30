@@ -1,8 +1,42 @@
 import AgenaCore
 import SwiftUI
 
+#if os(macOS)
+/// Takes over pages from other devices that SwiftUI doesn't pass on to a window.
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private weak var app: AppModel?
+    /// Arrived before the first window.
+    private var pending: NSUserActivity?
+
+    func windowAppeared(in app: AppModel) {
+        self.app = app
+        if let pending { open(pending) }
+        pending = nil
+    }
+
+    private func open(_ activity: NSUserActivity) {
+        guard let browser = app?.front ?? app?.browsers.first else {
+            pending = activity
+            return
+        }
+        browser.window?.makeKeyAndOrderFront(nil)
+        browser.continueReading(activity)
+    }
+
+    func application(_ application: NSApplication, continue userActivity: NSUserActivity,
+                     restorationHandler: @escaping ([any NSUserActivityRestoring]) -> Void) -> Bool {
+        guard userActivity.activityType == Handoff.activityType else { return false }
+        open(userActivity)
+        return true
+    }
+}
+#endif
+
 @main
 struct AgenaApp: App {
+    #if os(macOS)
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
+    #endif
     @State private var app = Self.makeModel()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -24,6 +58,7 @@ struct AgenaApp: App {
         WindowGroup(id: OpenWindowAction.browserID, for: UUID.self) { $id in
             BrowserWindow(app: app, id: id)
                 #if os(macOS)
+                .onAppear { delegate.windowAppeared(in: app) }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
                     app.terminate()
                 }

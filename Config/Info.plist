@@ -24,6 +24,10 @@
 	<false/>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Agena connects to Gemini and Gopher servers on your local network when you open their addresses.</string>
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>me.viknet.Agena.page</string>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

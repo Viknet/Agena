@@ -11,6 +11,9 @@ final class AppModel {
     @ObservationIgnored let trustStore: TrustStore
     @ObservationIgnored let fetch: PageLoad
 
+    @ObservationIgnored let handoff: Handoff
+    @ObservationIgnored private var pendingHandoff: Task<Void, Never>?
+
     /// Tabs that can be reopened, the latest last. A closed window leaves its tabs here as well.
     private(set) var closedTabs: [SessionSnapshot.Tab] = []
 
@@ -37,6 +40,7 @@ final class AppModel {
         let identities = identities
             ?? Identities(storage: fetch == nil ? KeychainIdentityStorage() : MemoryIdentityStorage())
         self.identities = identities
+        handoff = Handoff(isEnabled: fetch == nil)
         let cloud = fetch == nil ? ICloudStore() : nil
         bookmarks = Bookmarks(
             file: JSONFile(directory: directory, name: "bookmarks"),
@@ -90,6 +94,8 @@ final class AppModel {
     func markAsUsed(_ browser: BrowserModel) {
         guard let index = browsers.firstIndex(where: { $0 === browser }) else { return }
         if front !== browser { front = browser }
+        updateHandoff()
+        handoff.resume()
         guard index > 0 else { return }
         browsers.insert(browsers.remove(at: index), at: 0)
         saveSession()
@@ -137,6 +143,20 @@ final class AppModel {
         browsers.first { $0.tabs.contains { $0 === tab } }
     }
 
+    // MARK: Handoff
+
+    private func updateHandoff() { handoff.offer(Handoff.Place(front?.selectedTab.current)) }
+
+    /// Called for every scrolled frame, but updates twice a second at most.
+    func scrollChanged() {
+        guard pendingHandoff == nil else { return }
+        pendingHandoff = Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            pendingHandoff = nil
+            updateHandoff()
+        }
+    }
+
     // MARK: Closed tabs
 
     func rememberClosed(_ tab: Tab) {
@@ -155,6 +175,7 @@ final class AppModel {
 
     func saveSession() {
         // An iPad can forget to tell about removed windows, so the list has a limit.
+        updateHandoff()
         sessionFile.save(Array((browsers.map(\.windowSession) + waiting).prefix(30)))
     }
 

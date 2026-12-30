@@ -277,7 +277,7 @@ struct MacInteractionTests {
         other.level = .normal
     }
 
-    @Test(arguments: [560.0, 700, 980]) func addressFieldFitsAnyWidth(width: Double) async throws {
+    @Test(arguments: [600.0, 700, 980]) func addressFieldFitsAnyWidth(width: Double) async throws {
         let frame = window.frame
         window.setFrame(NSRect(x: 40, y: 200, width: 1100, height: 400), display: true)
         try await pause(500)
@@ -436,6 +436,28 @@ struct MacInteractionTests {
 
     private func isTransparent(_ view: NSView) -> Bool {
         sequence(first: view, next: \.superview).contains { $0.alphaValue == 0 }
+    }
+
+    /// The system hands over a page from another device.
+    @Test(arguments: ["page", nil]) func handoffOpensPageAtPosition(identifier: String?) async throws {
+        let activity = NSUserActivity(activityType: Handoff.activityType)
+        activity.userInfo = ["url": "gemini://e.org/two", "title": "Two", "block": 40, "fraction": 0.5]
+        activity.targetContentIdentifier = identifier
+        #expect(NSApp.delegate?.application?(NSApp, continue: activity) { _ in } == true)
+        try await pause(1500)
+        #expect(browser.app.browsers.count == 1 && browser.tabs.count == 2)
+        let entry = try #require(browser.selectedTab.current)
+        #expect(entry.url == url("/two"))
+        // A nudge makes the page report where it really is.
+        let page = try #require(pageViews.first { !isTransparent($0) })
+        let top = page.contentView.bounds.minY
+        entry.scroll = nil
+        page.contentView.scroll(to: NSPoint(x: 0, y: top + 1))
+        try await pause()
+        page.contentView.scroll(to: NSPoint(x: 0, y: top))
+        try await pause()
+        let scroll = try #require(entry.scroll)
+        #expect(scroll.block == 40 && abs(scroll.fraction - 0.5) < 0.05)
     }
 
     /// The field sits in the window's toolbar, where focus is easy to break.

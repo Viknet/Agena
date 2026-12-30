@@ -50,7 +50,10 @@ struct GemtextView: View {
                             .onGeometryChange(for: CGRect.self) { $0.frame(in: .scrollView) } action: {
                                 tracker.frames[index] = $0
                                 // A hidden tab keeps the position it was left at.
-                                if isPositioned, browser.selectedTab === tab { entry.scroll = tracker.anchor }
+                                if isPositioned, browser.selectedTab === tab {
+                                    entry.scroll = tracker.anchor
+                                    browser.app.scrollChanged()
+                                }
                             }
                             .onDisappear { tracker.frames[index] = nil }
                     }

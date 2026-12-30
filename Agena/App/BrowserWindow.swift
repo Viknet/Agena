@@ -57,7 +57,7 @@ struct BrowserWindow: View {
         let browser = browser
         BrowserView(browser: browser)
             #if os(macOS)
-            .frame(minWidth: 560, minHeight: 360)
+            .frame(minWidth: 600, minHeight: 360)
             .background { WindowObserver(browser: browser).accessibilityHidden(true) }
             // Addresses from other apps go to an open window instead of a new one.
             .handlesExternalEvents(preferring: ["*"], allowing: ["*"])

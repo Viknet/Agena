@@ -59,14 +59,8 @@ struct BrowserView: View {
         // it is built anew. Nothing is lost: tabs, scroll position and draft live in the model.
         .id(presentation)
         .background { TabShortcuts(browser: browser) }
-        .onOpenURL { url in
-            #if os(macOS)
-            // The system picks any window, but people expect the one they used last.
-            let browser = browser.app.front ?? browser
-            browser.window?.makeKeyAndOrderFront(nil)
-            #endif
-            browser.openFromSystem(url)
-        }
+        .onOpenURL { receiver.openFromSystem($0) }
+        .onContinueUserActivity(Handoff.activityType) { receiver.continueReading($0) }
         .sheet(isPresented: $browser.showsOverview) { TabOverview(browser: browser) }
         .sheet(isPresented: $browser.showsLibrary) { LibraryView(browser: browser) }
         .sheet(isPresented: $browser.showsAbout) { AboutView() }
@@ -82,6 +76,16 @@ struct BrowserView: View {
         } message: { url in
             Text(verbatim: url.absoluteString)
         }
+    }
+
+    /// The window for pages from other apps and devices.
+    private var receiver: BrowserModel {
+        #if os(macOS)
+        // The system picks any window, but people expect the one they used last.
+        let browser = browser.app.front ?? browser
+        browser.window?.makeKeyAndOrderFront(nil)
+        #endif
+        return browser
     }
 
     /// A server can also redirect to a page that Agena shows itself, but without encryption.

@@ -69,6 +69,17 @@ struct AddressField: View {
                 Image(systemName: "exclamationmark.triangle").foregroundStyle(.red)
                     .accessibilityLabel("Not a valid address")
             }
+            if !isFocused, tab.current != nil {
+                let isBookmarked = browser.isAddressBookmarked
+                Button(isBookmarked ? "Remove Bookmark" : "Add Bookmark",
+                       systemImage: isBookmarked ? "bookmark.fill" : "bookmark") {
+                    browser.toggleBookmark()
+                }
+                .foregroundStyle(isBookmarked ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                // Until the page is there, the button would change the previous one.
+                .disabled(tab.isLoading)
+                .help(isBookmarked ? "Remove Bookmark" : "Add Bookmark")
+            }
             if isFocused {
                 if !isCompact {
                     Button("Cancel", systemImage: "xmark.circle.fill") { isFocused = false }

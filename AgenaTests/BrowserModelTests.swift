@@ -315,6 +315,62 @@ struct BrowserModelTests {
         #expect(browser().selectedTab.current?.url == url("/old"))
     }
 
+    @Test func pageInFrontIsOffered() async throws {
+        let app = app()
+        let first = app.browser(for: UUID()), second = app.browser(for: UUID())
+        app.markAsUsed(first)
+        #expect(app.handoff.place == nil)
+        try await visit(first, "/a")
+        #expect(app.handoff.place?.url == url("/a") && app.handoff.place?.title == "Page /a")
+        try await visit(second, "/b")
+        #expect(app.handoff.place?.url == url("/a"), "Only the front window counts")
+        app.markAsUsed(second)
+        #expect(app.handoff.place?.url == url("/b"))
+        second.selectedTab.current?.scroll = ScrollAnchor(block: 3, fraction: 0.5)
+        app.scrollChanged()
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(app.handoff.place?.scroll == ScrollAnchor(block: 3, fraction: 0.5))
+        second.newTab()
+        #expect(app.handoff.place == nil)
+
+        first.open(url("/secret?hunter2"))
+        try await settle(first.selectedTab)
+        app.markAsUsed(first)
+        let secret = try #require(app.handoff.place)
+        #expect(app.handoff.place?.url == first.selectedTab.current?.displayURL && !secret.userInfo.isEmpty)
+    }
+
+    @Test func privateAnswersAreNotOffered() async throws {
+        let browser = browser()
+        browser.app.markAsUsed(browser)
+        browser.open(url("/secret"))
+        for _ in 0..<500 where browser.selectedTab.prompt == nil { try await Task.sleep(for: .milliseconds(5)) }
+        let prompt = try #require(browser.selectedTab.prompt)
+        prompt.answer = "hunter2"
+        browser.selectedTab.submit(prompt)
+        try await settle(browser.selectedTab)
+        let place = try #require(browser.app.handoff.place)
+        #expect(!"\(place.userInfo)".contains("hunter2"))
+    }
+
+    @Test func readingContinues() async throws {
+        let browser = browser()
+        let activity = NSUserActivity(activityType: Handoff.activityType)
+        activity.userInfo = ["url": "gemini://e.org/a", "title": "A", "block": 4, "fraction": 0.25]
+        browser.continueReading(activity)
+        try await settle(browser.selectedTab)
+        #expect(browser.tabs.count == 1, "An empty tab is used first")
+        #expect(browser.selectedTab.current?.scroll == ScrollAnchor(block: 4, fraction: 0.25))
+        activity.userInfo = ["url": "gemini://e.org/b", "block": -1, "fraction": 7.0]
+        browser.continueReading(activity)
+        try await settle(browser.selectedTab)
+        #expect(browser.tabs.count == 2 && browser.selectedTab.current?.url == url("/b"))
+        #expect(browser.selectedTab.current?.scroll == nil)
+        activity.userInfo = ["url": "file:///etc/passwd"]
+        browser.continueReading(activity)
+        #expect(browser.tabs.count == 2)
+    }
+
     @Test func suggestions() async throws {
         let browser = browser()
         try await visit(browser, "/apple", "/banana")

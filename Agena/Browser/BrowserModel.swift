@@ -232,10 +232,20 @@ final class BrowserModel: Identifiable {
 
     /// A `gemini://` or `gopher://` link from another app. Reuses the tab only when it is empty.
     func openFromSystem(_ url: URL) {
-        guard let url = try? PageURL(url) else { return }
+        if let url = try? PageURL(url) { openFromSystem(url, scroll: nil) }
+    }
+
+    /// Continues reading a page from another device.
+    func continueReading(_ activity: NSUserActivity) {
+        if let place = Handoff.Place(userInfo: activity.userInfo) { openFromSystem(place.url, scroll: place.scroll) }
+    }
+
+    private func openFromSystem(_ url: PageURL, scroll: ScrollAnchor?) {
         showsOverview = false
         showsLibrary = false
-        if selectedTab.current == nil { open(url) } else { openInNewTab(url, select: true) }
+        if selectedTab.current != nil { insert(Tab(fetch: app.fetch), after: selectedTab, select: true) }
+        addressDraft = nil
+        selectedTab.open(url, scroll: scroll)
     }
 
     func toggleBookmark() {
@@ -245,6 +255,11 @@ final class BrowserModel: Identifiable {
         } else {
             bookmarks.add(title: entry.title, url: entry.displayURL)
         }
+    }
+
+    /// Whether the address in the address field is a bookmark, also while its page is still loading.
+    var isAddressBookmarked: Bool {
+        selectedTab.displayedURL.map(bookmarks.contains) ?? false
     }
 
     var isBookmarked: Bool {

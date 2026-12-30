@@ -166,9 +166,10 @@ final class Tab: Identifiable {
 
     // MARK: Navigation
 
-    func open(_ url: PageURL, isSensitive: Bool = false) {
+    /// - Parameter scroll: Where to start reading. Nil means the top.
+    func open(_ url: PageURL, isSensitive: Bool = false, scroll: ScrollAnchor? = nil) {
         let repeatsSecret = current.map { $0.isSensitive && $0.url == url } ?? false
-        load(url, isSensitive: isSensitive || repeatsSecret, into: nil)
+        load(url, isSensitive: isSensitive || repeatsSecret, into: nil, scroll: scroll)
     }
 
     func follow(_ target: LinkTarget, openExternally: (URL) -> Void) {
@@ -218,7 +219,7 @@ final class Tab: Identifiable {
 
     // MARK: Loading
 
-    private func load(_ url: PageURL, isSensitive: Bool, into entry: Entry?) {
+    private func load(_ url: PageURL, isSensitive: Bool, into entry: Entry?, scroll: ScrollAnchor? = nil) {
         stop()
         isLoading = true
         pendingURL = isSensitive ? url.withoutQuery : url
@@ -247,7 +248,7 @@ final class Tab: Identifiable {
             case .success(.content(let content)):
                 let keepsQuery = content.url.query != nil && content.url.query == url.query
                 await show(Self.page(content), url: content.url,
-                           isSensitive: isSensitive && keepsQuery, into: entry)
+                           isSensitive: isSensitive && keepsQuery, into: entry, scroll: scroll)
             case .failure(let error):
                 let error = error as? GeminiError ?? .connection(error.localizedDescription)
                 await show(Page(body: .failure(error)), url: url, isSensitive: isSensitive, into: entry)
@@ -263,9 +264,10 @@ final class Tab: Identifiable {
         if isLoading { bytesReceived = max(bytesReceived, bytes) }
     }
 
-    private func show(_ page: Page, url: PageURL, isSensitive: Bool, into existing: Entry?) async {
+    private func show(_ page: Page, url: PageURL, isSensitive: Bool, into existing: Entry?,
+                      scroll: ScrollAnchor? = nil) async {
         guard !Task.isCancelled else { return }
-        let entry = existing ?? Entry(url: url)
+        let entry = existing ?? Entry(url: url, scroll: scroll)
         entry.url = url
         entry.isSensitive = isSensitive
         entry.page = page
