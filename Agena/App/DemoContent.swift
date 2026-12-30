@@ -6,8 +6,8 @@ import Foundation
 /// or the real library. The value names the data folder, so a relaunch can reuse it.
 /// Unit tests run inside the app, so they get a demo library as well.
 enum DemoContent {
-    /// The browser behind the app's window, for tests that send it real events.
-    static weak var running: BrowserModel?
+    /// The model behind the app's windows, for tests that send them real events.
+    static weak var running: AppModel?
 
     /// Invented sites for the App Store screenshots.
     private nonisolated static func storePage(_ url: PageURL) -> LoadedContent? {
@@ -58,7 +58,7 @@ enum DemoContent {
             : LoadedContent(url: url, type: .gemtext, body: .text(Data(text.utf8)))
     }
 
-    static func browser() -> BrowserModel? {
+    static func app() -> AppModel? {
         let environment = ProcessInfo.processInfo.environment
         let isHostingTests = environment["XCTestConfigurationFilePath"] != nil
         guard let name = environment["AGENA_DEMO"] ?? (isHostingTests ? UUID().uuidString : nil)
@@ -71,7 +71,7 @@ enum DemoContent {
         let identities = Identities(storage: MemoryIdentityStorage())
         #endif
         let lookup = identities.lookup
-        return BrowserModel(directory: directory, identities: identities) { url, _ in
+        return AppModel(directory: directory, identities: identities) { url, _ in
             if let page = storePage(url) { return .content(page) }
             if case .gemini(let page) = url, page.path.hasPrefix("/account") {
                 guard let identity = lookup.identity(for: page) else {

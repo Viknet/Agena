@@ -3,115 +3,172 @@ import SwiftUI
 
 @main
 struct AgenaApp: App {
-    @State private var browser = Self.makeBrowser()
+    @State private var app = Self.makeModel()
     @Environment(\.scenePhase) private var scenePhase
 
-    private static func makeBrowser() -> BrowserModel {
+    private static func makeModel() -> AppModel {
+        #if os(macOS)
+        // Agena has its own tabs.
+        NSWindow.allowsAutomaticWindowTabbing = false
+        #endif
         #if DEBUG
-        if let demo = DemoContent.browser() {
+        if let demo = DemoContent.app() {
             DemoContent.running = demo
             return demo
         }
         #endif
-        return BrowserModel()
+        return AppModel()
     }
 
     var body: some Scene {
-        scene
-            .commands { BrowserCommands(browser: browser) }
-            .onChange(of: scenePhase) { _, phase in
-                if phase == .active { browser.identities.refresh() } else { browser.saveAll() }
-            }
+        WindowGroup(id: OpenWindowAction.browserID, for: UUID.self) { $id in
+            BrowserWindow(app: app, id: id)
+                #if os(macOS)
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+                    app.terminate()
+                }
+                #endif
+        } defaultValue: {
+            UUID()
+        }
+        #if os(macOS)
+        .defaultSize(width: 980, height: 760)
+        #endif
+        .commands { BrowserCommands(app: app) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { app.identities.refresh() } else { app.saveAll() }
+        }
+    }
+}
+
+/// The window that menu commands apply to. Commands ask for it when they are used, because
+/// menus can be older than the latest change of windows.
+private struct FrontWindow {
+    let app: AppModel
+    let focused: BrowserModel?
+
+    var browser: BrowserModel? {
+        #if os(macOS)
+        app.front
+        #else
+        // Tells windows side by side apart.
+        focused ?? app.front
+        #endif
     }
 
-    #if os(macOS)
-    private var scene: some Scene {
-        Window("Agena", id: "browser") {
-            BrowserView(browser: browser)
-                .frame(minWidth: 520, minHeight: 360)
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
-                    browser.saveAll()
-                }
-        }
-        .defaultSize(width: 980, height: 760)
-    }
-    #else
-    private var scene: some Scene {
-        WindowGroup { BrowserView(browser: browser) }
-    }
-    #endif
+    var tab: Tab? { browser?.selectedTab }
+}
+
+private struct FrontWindowItems<Content: View>: View {
+    let app: AppModel
+    @FocusedValue(\.browser) private var focused
+    @ViewBuilder let content: (FrontWindow) -> Content
+
+    var body: some View { content(FrontWindow(app: app, focused: focused)) }
 }
 
 struct BrowserCommands: Commands {
-    let browser: BrowserModel
+    let app: AppModel
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
 
     var body: some Commands {
-        let tab = browser.selectedTab
-
         CommandGroup(replacing: .newItem) {
-            Button("New Tab", systemImage: "plus") { browser.newTab() }
+            FrontWindowItems(app: app) { front in
+                Button("New Tab", systemImage: "plus") {
+                    if let browser = front.browser { browser.newTab() } else { openWindow(browser: UUID()) }
+                }
                 .keyboardShortcut("t")
-            Button("Reopen Closed Tab") { browser.reopenTab() }
-                .keyboardShortcut("t", modifiers: [.command, .shift])
-                .disabled(!browser.canReopenTab)
-            Button("Open Address…") { browser.addressDraft = tab.displayedURL?.string ?? "" }
-                .keyboardShortcut("l")
-            Divider()
-            Button("Close Tab") { browser.close(tab) }
-                .keyboardShortcut("w")
+                if supportsMultipleWindows {
+                    Button("New Window", systemImage: "macwindow.badge.plus") { openWindow(browser: UUID()) }
+                        .keyboardShortcut("n")
+                }
+                Button("Reopen Closed Tab") { front.browser?.reopenTab() }
+                    .keyboardShortcut("t", modifiers: [.command, .shift])
+                    .disabled(front.browser?.canReopenTab != true)
+                Button("Open Address…") { front.browser?.addressDraft = front.tab?.displayedURL?.string ?? "" }
+                    .keyboardShortcut("l")
+                Divider()
+                Button("Close Tab") { closeTab(front.browser) }
+                    .keyboardShortcut("w")
+                #if os(macOS)
+                Button("Close Window") { front.browser?.window?.performClose(nil) }
+                    .keyboardShortcut("w", modifiers: [.command, .shift])
+                #endif
+            }
         }
         // The system’s Close item would take ⌘W.
         CommandGroup(replacing: .saveItem) {}
 
         CommandGroup(before: .toolbar) {
-            Button("Reload Page") { tab.reload() }
-                .keyboardShortcut("r")
-                .disabled(tab.current == nil)
-            Button("Stop Loading") { tab.stop() }
-                .keyboardShortcut(".")
-                .disabled(!tab.isLoading)
-            Button(tab.showsSource ? "Hide Source" : "View Source") { tab.showsSource.toggle() }
-                .keyboardShortcut("u")
-                .disabled(tab.current?.page?.source == nil)
-            Button("Show All Tabs") { browser.showsOverview.toggle() }
-                .keyboardShortcut("\\", modifiers: [.command, .shift])
-            Divider()
+            FrontWindowItems(app: app) { front in
+                Button("Reload Page") { front.tab?.reload() }
+                    .keyboardShortcut("r")
+                    .disabled(front.tab?.current == nil)
+                Button("Stop Loading") { front.tab?.stop() }
+                    .keyboardShortcut(".")
+                    .disabled(front.tab?.isLoading != true)
+                Button(front.tab?.showsSource == true ? "Hide Source" : "View Source") { front.tab?.showsSource.toggle() }
+                    .keyboardShortcut("u")
+                    .disabled(front.tab?.current?.page?.source == nil)
+                Button("Show All Tabs") { front.browser?.showsOverview.toggle() }
+                    .keyboardShortcut("\\", modifiers: [.command, .shift])
+                Divider()
+            }
         }
 
         CommandMenu("Go") {
-            Button("Back") { tab.goBack() }
-                .keyboardShortcut("[")
-                .disabled(!tab.canGoBack)
-            Button("Forward") { tab.goForward() }
-                .keyboardShortcut("]")
-                .disabled(!tab.canGoForward)
-            Button("Enclosing Folder") {
-                if let parent = tab.current?.url.parent { tab.open(parent) }
-            }
-            .keyboardShortcut(.upArrow)
-            .disabled(tab.current?.url.parent == nil)
-            Divider()
-            Button("Next Tab") { browser.selectNeighbour(offset: 1) }
-                .keyboardShortcut(.tab, modifiers: .control)
-            Button("Previous Tab") { browser.selectNeighbour(offset: -1) }
-                .keyboardShortcut(.tab, modifiers: [.control, .shift])
-            ForEach(1..<10) { number in
-                Button(number == 9 ? "Last Tab" : "Tab \(number)") { browser.selectTab(number: number) }
-                    .keyboardShortcut(KeyEquivalent(Character(String(number))))
-                    .disabled(number != 9 && number > browser.tabs.count)
+            FrontWindowItems(app: app) { front in
+                Button("Back") { front.tab?.goBack() }
+                    .keyboardShortcut("[")
+                    .disabled(front.tab?.canGoBack != true)
+                Button("Forward") { front.tab?.goForward() }
+                    .keyboardShortcut("]")
+                    .disabled(front.tab?.canGoForward != true)
+                Button("Enclosing Folder") {
+                    if let parent = front.tab?.current?.url.parent { front.tab?.open(parent) }
+                }
+                .keyboardShortcut(.upArrow)
+                .disabled(front.tab?.current?.url.parent == nil)
+                Divider()
+                Button("Next Tab") { front.browser?.selectNeighbour(offset: 1) }
+                    .keyboardShortcut(.tab, modifiers: .control)
+                Button("Previous Tab") { front.browser?.selectNeighbour(offset: -1) }
+                    .keyboardShortcut(.tab, modifiers: [.control, .shift])
+                ForEach(1..<10) { number in
+                    Button(number == 9 ? "Last Tab" : "Tab \(number)") { front.browser?.selectTab(number: number) }
+                        .keyboardShortcut(KeyEquivalent(Character(String(number))))
+                        .disabled(front.browser.map { number != 9 && number > $0.tabs.count } ?? true)
+                }
             }
         }
 
         CommandMenu("Bookmarks") {
-            Button(browser.isBookmarked ? "Remove Bookmark" : "Add Bookmark") { browser.toggleBookmark() }
-                .keyboardShortcut("d")
-                .disabled(tab.current == nil)
-            Button("Library…") { browser.showsLibrary = true }
-                .keyboardShortcut("b", modifiers: [.command, .shift])
-            Divider()
-            ForEach(browser.bookmarks.items.prefix(30)) { bookmark in
-                Button(bookmark.title) { browser.open(bookmark.url) }
+            FrontWindowItems(app: app) { front in
+                Button(front.browser?.isBookmarked == true ? "Remove Bookmark" : "Add Bookmark") { front.browser?.toggleBookmark() }
+                    .keyboardShortcut("d")
+                    .disabled(front.tab?.current == nil)
+                Button("Library…") { front.browser?.showsLibrary = true }
+                    .keyboardShortcut("b", modifiers: [.command, .shift])
+                Divider()
+                ForEach(app.bookmarks.items.prefix(30)) { bookmark in
+                    Button(bookmark.title) {
+                        if let browser = front.browser { browser.open(bookmark.url) } else {
+                            openWindow(browser: app.newWindow(opening: bookmark.url))
+                        }
+                    }
+                }
             }
         }
+    }
+
+    /// Closing the only tab closes its window as well, where windows can be closed.
+    private func closeTab(_ browser: BrowserModel?) {
+        guard let browser else { return }
+        let isLast = browser.tabs.count == 1
+        browser.close(browser.selectedTab)
+        #if os(macOS)
+        if isLast, browser.window?.attachedSheet == nil { browser.window?.close() }
+        #endif
     }
 }

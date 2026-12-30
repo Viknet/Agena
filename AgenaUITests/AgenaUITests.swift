@@ -95,6 +95,59 @@ final class AgenaUITests: XCTestCase {
         XCTAssert(app.staticTexts["2 Tabs"].waitForExistence(timeout: 5))
     }
 
+    /// Dragging a tab onto another one takes its place, in the strip and in the overview.
+    func testTabsReorder() {
+        app.launch()
+        type(address: "demo.example/one\n")
+        XCTAssert(heading("Page /one").waitForExistence(timeout: 5))
+        for path in ["two", "three"] {
+            openNewTab()
+            address.typeText("demo.example/\(path)\n")
+            XCTAssert(heading("Page /\(path)").waitForExistence(timeout: 5))
+        }
+        let isCompact = !app.buttons["New Tab"].firstMatch.exists
+        if isCompact {
+            app.buttons["All Tabs"].firstMatch.tap()
+            XCTAssert(app.staticTexts["3 Tabs"].waitForExistence(timeout: 5))
+        }
+        func tab(_ path: String) -> XCUIElement { app.buttons["Close Page /\(path)"].firstMatch }
+        func isBefore(_ a: String, _ b: String) -> Bool {
+            let a = tab(a).frame, b = tab(b).frame
+            return abs(a.minY - b.minY) < 20 ? a.minX < b.minX : a.minY < b.minY
+        }
+        XCTAssert(isBefore("one", "two") && isBefore("two", "three"))
+        func body(_ path: String) -> XCUICoordinate {
+            tab(path).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+                .withOffset(CGVector(dx: isCompact ? -60 : 90, dy: isCompact ? 60 : 0))
+        }
+        body("one").press(forDuration: 0.6, thenDragTo: body("three"), withVelocity: .slow, thenHoldForDuration: 1)
+        sleep(2)
+        capture("reordered")
+        XCTAssert(isBefore("two", "three") && isBefore("three", "one"), "The first tab should be the last now")
+    }
+
+    /// A second window on an iPad has tabs of its own.
+    func testWindows() throws {
+        app.launch()
+        XCUIDevice.shared.hinge?.angle = 180
+        sleep(2)
+        type(address: "demo.example/one\n")
+        XCTAssert(heading("Page /one").waitForExistence(timeout: 5))
+        app.buttons["Page"].firstMatch.tap()
+        let item = app.buttons["New Window"].firstMatch
+        guard item.waitForExistence(timeout: 3) else { throw XCTSkip("One window at a time") }
+        item.tap()
+        sleep(3)
+        capture("second-window")
+        XCTAssert(app.staticTexts["Places to Start"].firstMatch.waitForExistence(timeout: 5))
+        // Keyboard commands go to the new window.
+        guard UIDevice.current.userInterfaceIdiom == .pad else { return }
+        app.typeKey("t", modifierFlags: .command)
+        sleep(2)
+        capture("second-tab")
+        XCTAssertEqual(app.buttons.matching(identifier: "Close New Tab").count, 2)
+    }
+
     func testCertificates() {
         app.launch()
         type(address: "demo.example/account\n")

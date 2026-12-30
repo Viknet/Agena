@@ -27,7 +27,20 @@
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
-		<false/>
+		<true/>
 	</dict>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Agena tab</string>
+			<key>UTTypeIdentifier</key>
+			<string>me.viknet.agena.tab</string>
+		</dict>
+	</array>
 </dict>
 </plist>

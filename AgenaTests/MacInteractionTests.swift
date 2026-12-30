@@ -11,8 +11,10 @@ struct MacInteractionTests {
     private let window: NSWindow
 
     init() async throws {
-        browser = try #require(DemoContent.running)
-        window = try #require(NSApp.windows.first { $0.toolbar != nil })
+        let app = try #require(DemoContent.running)
+        browser = try #require(app.browsers.first)
+        window = try #require(browser.window)
+        app.browsers.dropFirst().forEach { $0.window?.close() }
         window.makeKeyAndOrderFront(nil)
         browser.showsOverview = false
         browser.showsLibrary = false
@@ -141,6 +143,112 @@ struct MacInteractionTests {
         #expect(tab.current?.url == url("/one"))
         try await trackpadSwipe(dx: -700)
         #expect(tab.current?.url == url("/two"))
+    }
+
+    private func drag(from start: NSPoint, by distance: NSSize) async throws {
+        func post(_ type: NSEvent.EventType, _ part: Double) throws {
+            NSApp.postEvent(try #require(NSEvent.mouseEvent(
+                with: type, location: NSPoint(x: start.x + distance.width * part, y: start.y + distance.height * part),
+                modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1)), atStart: false)
+        }
+        try post(.leftMouseDown, 0)
+        for step in 1...15 {
+            try post(.leftMouseDragged, Double(step) / 15)
+            try await pause(16)
+        }
+        try post(.leftMouseUp, 1)
+        try await pause(600)
+    }
+
+    /// The middle of each tab in the strip, from left to right.
+    private var stripTabs: [NSPoint] {
+        let points = views(named: "ClickView").map(center)
+        let top = points.map(\.y).max() ?? 0
+        return points.filter { top - $0.y < 2 }.sorted { $0.x < $1.x }
+    }
+
+    @Test func draggingReordersTabs() async throws {
+        browser.openInNewTab(url("/two"), select: false)
+        browser.openInNewTab(url("/three"), select: false)
+        try await pause(900)
+        let tabs = browser.tabs
+        let points = stripTabs
+        try #require(points.count == 3)
+        try await drag(from: points[0], by: NSSize(width: points[2].x - points[0].x, height: 0))
+        #expect(browser.tabs.map(\.id) == [1, 2, 0].map { tabs[$0].id })
+        #expect(browser.selectedTab === tabs[0], "The dragged tab is selected")
+        // Holding the close button while dragging doesn't close anything.
+        let left = NSPoint(x: points[1].x - (points[1].x - points[0].x) / 2 + 17, y: points[1].y)
+        try await drag(from: left, by: NSSize(width: points[0].x - points[1].x, height: 0))
+        #expect(browser.tabs.map(\.id) == [2, 1, 0].map { tabs[$0].id })
+        // A small movement springs back.
+        try await drag(from: points[1], by: NSSize(width: 30, height: 0))
+        #expect(browser.tabs.map(\.id) == [2, 1, 0].map { tabs[$0].id })
+    }
+
+    @Test func draggingOutOpensWindow() async throws {
+        browser.openInNewTab(url("/two"), select: true)
+        try await pause(900)
+        let tab = browser.selectedTab
+        try await drag(from: try #require(stripTabs.last), by: NSSize(width: 0, height: -200))
+        try await pause(900)
+        let app = browser.app
+        #expect(browser.tabs.count == 1 && app.browsers.count == 2)
+        let other = try #require(app.browser(containing: tab))
+        let otherWindow = try #require(other.window)
+        #expect(other !== browser && otherWindow.isVisible && otherWindow !== window)
+        #expect(otherWindow.frame.size == window.frame.size)
+
+        // Closing it keeps the tab for Reopen Closed Tab.
+        otherWindow.close()
+        try await pause()
+        #expect(app.browsers.count == 1 && browser.canReopenTab)
+        browser.reopenTab()
+        #expect(browser.selectedTab.current?.url == url("/two"))
+    }
+
+    @Test func menuCommandsApplyToTheFrontWindow() async throws {
+        let app = browser.app
+        // The system doesn't let a test come to the front, so tell only this process that it did.
+        let activation = try #require(NSEvent.otherEvent(
+            with: .appKitDefined, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+            subtype: NSEvent.EventSubtype.applicationActivated.rawValue, data1: 0, data2: 0))
+        NSApp.sendEvent(activation)
+        window.makeKeyAndOrderFront(nil)
+        try await pause()
+        func menu(_ key: String, _ flags: NSEvent.ModifierFlags = .command, code: UInt16) async throws {
+            let event = try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: NSApp.keyWindow?.windowNumber ?? 0, context: nil, characters: key,
+                charactersIgnoringModifiers: key, isARepeat: false, keyCode: code))
+            #expect(NSApp.mainMenu?.performKeyEquivalent(with: event) == true, "⌘\(key) isn't available")
+            try await pause(700)
+        }
+        try await menu("n", code: 45)
+        try #require(app.browsers.count == 2)
+        let second = try #require(app.browsers.first)
+        #expect(second !== browser && second.window?.isKeyWindow == true)
+        #expect(second.tabs.count == 1 && second.selectedTab.current == nil)
+        try await menu("t", code: 17)
+        #expect(second.tabs.count == 2 && browser.tabs.count == 1)
+        window.makeKeyAndOrderFront(nil)
+        try await pause()
+        try await menu("t", code: 17)
+        #expect(second.tabs.count == 2 && browser.tabs.count == 2)
+
+        // An address from another app opens in the window used last.
+        NSApp.delegate?.application?(NSApp, open: [URL(string: "gemini://e.org/three")!])
+        try await pause(700)
+        #expect(app.browsers.count == 2 && browser.selectedTab.current?.url == url("/three"))
+
+        second.window?.makeKeyAndOrderFront(nil)
+        try await pause()
+        try await menu("w", code: 13)
+        #expect(second.tabs.count == 1 && app.browsers.count == 2)
+        try await menu("w", code: 13)
+        #expect(app.browsers.count == 1, "Closing the only tab closes the window")
+        #expect(browser.window === window && window.isVisible)
     }
 
     @Test func middleClickOpensLinksAndClosesTabs() async throws {

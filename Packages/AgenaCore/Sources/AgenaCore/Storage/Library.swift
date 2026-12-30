@@ -184,3 +184,17 @@ public struct SessionSnapshot: Codable, Equatable, Sendable {
         self.selected = selected
     }
 }
+
+/// One window and its tabs, as saved between launches.
+public struct WindowSession: Codable, Equatable, Identifiable, Sendable {
+    public let id: UUID
+    public var session: SessionSnapshot
+    /// Where the window was on the screen. Only on the Mac.
+    public var frame: String?
+
+    public init(id: UUID, session: SessionSnapshot, frame: String? = nil) {
+        self.id = id
+        self.session = session
+        self.frame = frame
+    }
+}

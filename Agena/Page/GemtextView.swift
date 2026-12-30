@@ -198,6 +198,9 @@ private struct LinkRow: View {
     let target: LinkTarget?
     let openURL: OpenURLAction
 
+    @Environment(\.openWindow) private var openWindow
+    @CanOpenWindows private var canOpenWindows
+
     private var isExternal: Bool { if case .external = target { true } else { false } }
 
     private var symbol: String {
@@ -255,6 +258,11 @@ private struct LinkRow: View {
                     Button("Open", systemImage: "arrow.right") { tab.open(url) }
                     Button("Open in New Tab", systemImage: "plus.square.on.square") {
                         browser.openInNewTab(url, select: false)
+                    }
+                    if canOpenWindows {
+                        Button("Open in New Window", systemImage: "macwindow.badge.plus") {
+                            openWindow(browser: browser.app.newWindow(opening: url))
+                        }
                     }
                 } else if isUsable {
                     Button("Open in Another App", systemImage: "arrow.up.right", action: open)

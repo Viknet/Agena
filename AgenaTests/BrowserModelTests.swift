@@ -8,8 +8,10 @@ struct BrowserModelTests {
     private let directory = FileManager.default.temporaryDirectory
         .appending(path: "AgenaModelTests-\(UUID().uuidString)")
 
-    private func browser() -> BrowserModel {
-        BrowserModel(directory: directory) { url, _ in
+    private func browser() -> BrowserModel { app().browser(for: UUID()) }
+
+    private func app() -> AppModel {
+        AppModel(directory: directory) { url, _ in
             switch url.path {
             case "/missing": throw GeminiError.server(status: 51, message: "")
             case "/ask": if url.query == nil { return .input(url: url, prompt: "Name", isSensitive: false) }
@@ -97,7 +99,7 @@ struct BrowserModelTests {
         browser.open(url("/secret?hunter2"))
         try await settle(tab)
         browser.toggleBookmark()
-        browser.saveAll()
+        browser.app.saveAll()
         for file in try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
             #expect(!String(decoding: try Data(contentsOf: file), as: UTF8.self).contains("hunter2"))
         }
@@ -134,9 +136,9 @@ struct BrowserModelTests {
     }
 
     @Test func gopherPages() async throws {
-        let browser = BrowserModel(directory: directory) { url, _ in
+        let browser = AppModel(directory: directory) { url, _ in
             .content(LoadedContent(url: url, type: .gopherMenu, body: .text(Data("iHello\n1Next\t/n\te.org\t70".utf8))))
-        }
+        }.browser(for: UUID())
         browser.addressDraft = "gopher.e.org/1/dir/list"
         #expect(browser.openAddress())
         let tab = browser.selectedTab
@@ -146,8 +148,8 @@ struct BrowserModelTests {
         #expect(document.blocks.count == 2)
         #expect(tab.current?.page?.preview == "Hello\nNext")
         browser.toggleBookmark()
-        browser.saveAll()
-        let next = BrowserModel(directory: directory) { _, _ in throw GeminiError.timedOut }
+        browser.app.saveAll()
+        let next = AppModel(directory: directory) { _, _ in throw GeminiError.timedOut }.browser(for: UUID())
         #expect(next.isBookmarked && next.history.visits.count == 1)
     }
 
@@ -206,7 +208,7 @@ struct BrowserModelTests {
         first.selectedTab.goBack()
         first.newTab()
         first.selectTab(number: 1)
-        first.saveAll()
+        first.app.saveAll()
 
         let second = browser()
         #expect(second.tabs.count == 2 && second.selectedIndex == 0)
@@ -215,6 +217,85 @@ struct BrowserModelTests {
         #expect(second.selectedTab.entries[1].scroll == ScrollAnchor(block: 7, fraction: 0.25))
         #expect(second.tabs[1].current?.page == nil)
         #expect(second.history.visits.count == 3)
+    }
+
+    @Test func tabsMove() async throws {
+        let browser = browser()
+        try await visit(browser, "/0")
+        for number in 1..<4 { browser.openInNewTab(url("/\(number)"), select: false) }
+        let tabs = browser.tabs
+        browser.move(tabs[0], to: 3)
+        #expect(browser.tabs.map(\.id) == [1, 2, 3, 0].map { tabs[$0].id })
+        #expect(browser.selectedTab === tabs[0] && browser.selectedIndex == 3)
+        browser.move(tabs[0], by: 1)
+        browser.move(tabs[3], by: -2)
+        #expect(browser.tabs.map(\.id) == [3, 1, 2, 0].map { tabs[$0].id })
+    }
+
+    @Test func tabsMoveBetweenWindows() async throws {
+        let app = app()
+        let first = app.browser(for: UUID()), second = app.browser(for: UUID())
+        try await visit(first, "/a", "/b")
+        let moved = first.selectedTab
+        first.openInNewTab(url("/c"), select: false)
+        // Otherwise it could enter the history later than the pages below.
+        try await settle(first.tabs[1])
+        let page = moved.current
+        second.adopt(moved)
+        #expect(second.tabs.count == 1 && second.selectedTab === moved, "The empty tab should give way")
+        #expect(moved.current === page && moved.canGoBack, "Nothing should load again")
+        #expect(first.tabs.count == 1 && first.selectedTab !== moved)
+        // The new window records and saves what happens in the tab.
+        try await visit(second, "/d")
+        #expect(app.history.visits.first?.url == url("/d"))
+
+        let third = app.browser(for: second.moveToNewWindow(moved))
+        #expect(third.selectedTab === moved && third.tabs.count == 1)
+        #expect(second.tabs.count == 1 && second.selectedTab.current == nil)
+        #expect(app.closedTabs.isEmpty)
+    }
+
+    @Test func windowsAreRestored() async throws {
+        let app = app()
+        let ids = [UUID(), UUID(), UUID()]
+        let windows = ids.map { app.browser(for: $0) }
+        for (window, path) in zip(windows, ["/a", "/b", "/c"]) { try await visit(window, path) }
+        app.markAsUsed(windows[1])
+        app.close(windows[2])
+        #expect(app.closedTabs.count == 1, "A closed window's tabs can be reopened")
+        app.terminate()
+        windows[0...1].forEach(app.close)
+
+        // The system asks for a window it doesn't know, so the one used last comes first.
+        let later = self.app()
+        let front = later.browser(for: UUID())
+        #expect(front.selectedTab.current?.url == url("/b"))
+        #expect(later.windowsToReopen() == [ids[0]] && later.windowsToReopen().isEmpty)
+        #expect(later.browser(for: ids[0]).selectedTab.current?.url == url("/a"))
+        #expect(later.browser(for: UUID()).selectedTab.current == nil, "A further window is new")
+
+        // Or it brings them back itself.
+        let system = self.app()
+        #expect(system.browser(for: ids[0]).selectedTab.current?.url == url("/a"))
+        // An iPad's other windows wait in the app switcher.
+        #expect(self.app().browser(for: UUID(), isOnlyWindow: false).selectedTab.current == nil)
+    }
+
+    @Test func lastWindowComesBack() async throws {
+        let app = app()
+        let first = app.browser(for: UUID())
+        try await visit(first, "/a")
+        app.close(first)
+        #expect(app.closedTabs.isEmpty)
+        let second = app.browser(for: UUID())
+        #expect(second !== first && second.selectedTab.current?.url == url("/a"))
+    }
+
+    @Test func oldSessionIsTakenOver() throws {
+        let entry = SessionSnapshot.Entry(url: url("/old"), title: "Old", scroll: nil)
+        JSONFile<SessionSnapshot>(directory: directory, name: "session")
+            .save(SessionSnapshot(tabs: [.init(entries: [entry], index: 0)], selected: 0))
+        #expect(browser().selectedTab.current?.url == url("/old"))
     }
 
     @Test func suggestions() async throws {

@@ -1,6 +1,9 @@
 import AgenaCore
 import Foundation
 import Observation
+#if os(macOS)
+import AppKit
+#endif
 
 /// How the open tabs are shown. A vertical sidebar would be another case here
 /// and another container view; all tab actions already live in `BrowserModel`.
@@ -11,14 +14,22 @@ enum TabPresentation {
     case overview
 }
 
-/// Owns the open tabs and everything that can be done with them.
+/// Owns the open tabs of one window and everything that can be done with them.
 @Observable
-final class BrowserModel {
+final class BrowserModel: Identifiable {
+    let app: AppModel
+    let id: UUID
     private(set) var tabs: [Tab] = []
     private(set) var selectedTab: Tab
-    let bookmarks: Bookmarks
-    let history: History
-    let identities: Identities
+    var bookmarks: Bookmarks { app.bookmarks }
+    var history: History { app.history }
+    var identities: Identities { app.identities }
+
+    #if os(macOS)
+    @ObservationIgnored weak var window: NSWindow?
+    #endif
+    /// The window's place on the screen when it isn't known otherwise.
+    @ObservationIgnored private var savedFrame: String?
 
     /// Text being typed in the address field. Nil when it isn't being edited.
     var addressDraft: String?
@@ -34,36 +45,14 @@ final class BrowserModel {
     @ObservationIgnored private var recentTabs: [Tab] = []
     private static let recentTabLimit = 5
 
-    @ObservationIgnored private let trustStore: TrustStore
-    @ObservationIgnored private let fetch: PageLoad
-    @ObservationIgnored private let sessionFile: JSONFile<SessionSnapshot>
-    @ObservationIgnored private var closedTabs: [SessionSnapshot.Tab] = []
-
-    /// - Parameters:
-    ///   - identities: The keychain's by default. Tests leave the keychain alone.
-    ///   - fetch: Replaces the network in tests.
-    init(directory: URL = .applicationSupportDirectory.appending(path: "Agena"),
-         identities: Identities? = nil, fetch: PageLoad? = nil) {
-        let identities = identities
-            ?? Identities(storage: fetch == nil ? KeychainIdentityStorage() : MemoryIdentityStorage())
-        self.identities = identities
-        let cloud = fetch == nil ? ICloudStore() : nil
-        bookmarks = Bookmarks(
-            file: JSONFile(directory: directory, name: "bookmarks"),
-            sync: cloud.map { BookmarkSync(cloud: $0, file: JSONFile(directory: directory, name: "bookmarks-sync")) })
-        history = History(file: JSONFile(directory: directory, name: "history"))
-        sessionFile = JSONFile(directory: directory, name: "session")
-        let trustStore = TrustStore(file: JSONFile(directory: directory, name: "trust"))
-        self.trustStore = trustStore
-        let lookup = identities.lookup
-        let fetch = fetch ?? { try await PageLoader(trust: trustStore, identities: lookup).load($0, progress: $1) }
-        self.fetch = fetch
-
-        let session = sessionFile.load()
-        let restored = session?.tabs.map { Tab(fetch: fetch, snapshot: $0) } ?? []
-        let tabs = restored.isEmpty ? [Tab(fetch: fetch)] : restored
+    /// `AppModel` creates these, one for each window.
+    init(app: AppModel, id: UUID, tabs: [Tab], selected: Int = 0, frame: String? = nil) {
+        self.app = app
+        self.id = id
+        savedFrame = frame
+        let tabs = tabs.isEmpty ? [Tab(fetch: app.fetch)] : tabs
         self.tabs = tabs
-        selectedTab = tabs[min(max(session?.selected ?? 0, 0), tabs.count - 1)]
+        selectedTab = tabs[min(max(selected, 0), tabs.count - 1)]
         tabs.forEach(observe)
         markAsUsed(selectedTab)
         selectedTab.loadIfNeeded()
@@ -72,7 +61,7 @@ final class BrowserModel {
     // MARK: Tabs
 
     var selectedIndex: Int { tabs.firstIndex { $0 === selectedTab } ?? 0 }
-    var canReopenTab: Bool { !closedTabs.isEmpty }
+    var canReopenTab: Bool { !app.closedTabs.isEmpty }
 
     func select(_ tab: Tab) {
         addressDraft = nil
@@ -93,12 +82,12 @@ final class BrowserModel {
     }
 
     func newTab() {
-        insert(Tab(fetch: fetch), after: tabs.last, select: true)
+        insert(Tab(fetch: app.fetch), after: tabs.last, select: true)
         addressDraft = ""
     }
 
     func openInNewTab(_ url: PageURL, select: Bool) {
-        let tab = Tab(fetch: fetch)
+        let tab = Tab(fetch: app.fetch)
         insert(tab, after: selectedTab, select: select)
         tab.open(url)
     }
@@ -106,21 +95,68 @@ final class BrowserModel {
     func close(_ tab: Tab) {
         guard let index = tabs.firstIndex(where: { $0 === tab }) else { return }
         tab.stop()
-        if tab.current != nil {
-            closedTabs.append(tab.snapshot)
-            if closedTabs.count > 20 { closedTabs.removeFirst() }
-        }
+        app.rememberClosed(tab)
+        remove(tab, at: index)
+    }
+
+    private func remove(_ tab: Tab, at index: Int) {
         tabs.remove(at: index)
         recentTabs.removeAll { $0 === tab }
         liveIDs.remove(tab.id)
-        if tabs.isEmpty { insert(Tab(fetch: fetch), after: nil, select: true) }
+        if tabs.isEmpty { insert(Tab(fetch: app.fetch), after: nil, select: true) }
         if tab === selectedTab { select(tabs[min(index, tabs.count - 1)]) }
         saveSession()
     }
 
+    /// Changes the order of the tabs.
+    func move(_ tab: Tab, to index: Int) {
+        guard let current = tabs.firstIndex(where: { $0 === tab }), tabs.indices.contains(index),
+              index != current else { return }
+        tabs.insert(tabs.remove(at: current), at: index)
+        saveSession()
+    }
+
+    func move(_ tab: Tab, by offset: Int) {
+        if let index = tabs.firstIndex(where: { $0 === tab }) { move(tab, to: index + offset) }
+    }
+
+    /// Takes over a tab from another window, with its history and loaded pages.
+    func adopt(_ tab: Tab, at index: Int? = nil) {
+        guard let source = app.browser(containing: tab), source !== self else { return }
+        source.release(tab)
+        take(tab, at: index)
+    }
+
+    /// Adds a tab that no window has.
+    func take(_ tab: Tab, at index: Int? = nil) {
+        observe(tab)
+        // An empty tab is only a placeholder.
+        let placeholder = tabs.count == 1 && tabs[0].current == nil && !tabs[0].isLoading ? tabs[0] : nil
+        tabs.insert(tab, at: min(index ?? tabs.count, tabs.count))
+        select(tab)
+        if let placeholder { close(placeholder) }
+    }
+
+    /// Prepares a new window for a tab. The caller opens the window.
+    func moveToNewWindow(_ tab: Tab, frame: String? = nil) -> UUID {
+        let id = app.newWindow(moving: tab, from: self, frame: frame)
+        release(tab)
+        return id
+    }
+
+    /// Lets go of a tab that continues in another window.
+    private func release(_ tab: Tab) {
+        guard let index = tabs.firstIndex(where: { $0 === tab }) else { return }
+        let isLast = tabs.count == 1
+        remove(tab, at: index)
+        #if os(macOS)
+        if isLast { window?.close() }
+        #endif
+    }
+
     func reopenTab() {
-        guard let snapshot = closedTabs.popLast() else { return }
-        insert(Tab(fetch: fetch, snapshot: snapshot), after: selectedTab, select: true)
+        guard let snapshot = app.takeClosedTab() else { return }
+        insert(Tab(fetch: app.fetch, snapshot: snapshot), after: selectedTab, select: true)
     }
 
     private func insert(_ tab: Tab, after neighbour: Tab?, select: Bool) {
@@ -230,7 +266,7 @@ final class BrowserModel {
     // MARK: Certificates
 
     func trust(_ change: CertificateChange) {
-        trustStore.accept(change)
+        app.trustStore.accept(change)
         selectedTab.reload()
     }
 
@@ -245,15 +281,33 @@ final class BrowserModel {
 
     // MARK: Session
 
-    func saveSession() {
+    var windowSession: WindowSession {
         // Empty tabs aren't worth restoring.
         let saved = tabs.filter { $0.current != nil }
         let selected = saved.firstIndex { $0 === selectedTab } ?? 0
-        sessionFile.save(SessionSnapshot(tabs: saved.map(\.snapshot), selected: selected))
+        return WindowSession(
+            id: id, session: SessionSnapshot(tabs: saved.map(\.snapshot), selected: selected), frame: frame)
     }
 
-    func saveAll() {
-        saveSession()
-        history.flush()
+    private var frame: String? {
+        #if os(macOS)
+        if let window, !window.styleMask.contains(.fullScreen) { savedFrame = NSStringFromRect(window.frame) }
+        #endif
+        return savedFrame
     }
+
+    #if os(macOS)
+    /// Puts the window where it was, unless that screen is gone.
+    func restoreFrame() {
+        guard let window, let savedFrame else { return }
+        let frame = NSRectFromString(savedFrame)
+        // The top of the window must be reachable.
+        let bar = NSRect(x: frame.minX, y: frame.maxY - 40, width: frame.width, height: 40)
+        if NSScreen.screens.contains(where: { $0.visibleFrame.intersection(bar).width > 100 }) {
+            window.setFrame(frame, display: true)
+        }
+    }
+    #endif
+
+    func saveSession() { app.saveSession() }
 }

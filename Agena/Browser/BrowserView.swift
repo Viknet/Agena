@@ -14,6 +14,10 @@ struct BrowserView: View {
 
         NavigationStack {
             TabPages(browser: browser)
+                #if os(iOS)
+                // A window with a single tab has no strip to drop another window's tab on.
+                .onDrop(of: [.agenaTab], delegate: TabDrop(browser: browser))
+                #endif
                 .safeAreaBar(edge: .top, spacing: 0) {
                     if presentation == .strip, browser.tabs.count > 1 { TabStrip(browser: browser) }
                 }
@@ -38,7 +42,14 @@ struct BrowserView: View {
         // it is built anew. Nothing is lost: tabs, scroll position and draft live in the model.
         .id(presentation)
         .background { TabShortcuts(browser: browser) }
-        .onOpenURL { browser.openFromSystem($0) }
+        .onOpenURL { url in
+            #if os(macOS)
+            // The system picks any window, but people expect the one they used last.
+            let browser = browser.app.front ?? browser
+            browser.window?.makeKeyAndOrderFront(nil)
+            #endif
+            browser.openFromSystem(url)
+        }
         .sheet(isPresented: $browser.showsOverview) { TabOverview(browser: browser) }
         .sheet(isPresented: $browser.showsLibrary) { LibraryView(browser: browser) }
         .sheet(isPresented: $browser.showsAbout) { AboutView() }
@@ -130,6 +141,8 @@ struct NavigationButtons: View {
 /// Actions for the current page.
 struct PageMenu: View {
     @Bindable var browser: BrowserModel
+    @Environment(\.openWindow) private var openWindow
+    @CanOpenWindows private var canOpenWindows
 
     var body: some View {
         let tab = browser.selectedTab
@@ -138,6 +151,7 @@ struct PageMenu: View {
                    systemImage: browser.isBookmarked ? "bookmark.fill" : "bookmark") {
                 browser.toggleBookmark()
             }
+            .disabled(tab.current == nil)
             if let entry = tab.current {
                 ShareLink(item: entry.displayURL.url)
                 Button("Copy Address", systemImage: "doc.on.doc") {
@@ -157,9 +171,11 @@ struct PageMenu: View {
             }
             .disabled(tab.current?.page?.source == nil)
             Divider()
+            if canOpenWindows {
+                Button("New Window", systemImage: "macwindow.badge.plus") { openWindow(browser: UUID()) }
+            }
             Button("About Agena", systemImage: "info.circle") { browser.showsAbout = true }
         }
-        .disabled(tab.current == nil)
         .help("Page Actions")
     }
 }
