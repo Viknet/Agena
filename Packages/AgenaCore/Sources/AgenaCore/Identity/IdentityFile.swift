@@ -79,17 +79,47 @@ extension ClientIdentity {
         return result
     }
 
-    private static func key(_ data: Data, label: String) throws -> (Data, KeyKind) {
+    static func key(_ data: Data, label: String) throws -> (Data, KeyKind) {
         if label == "RSA PRIVATE KEY" { return (data, .rsa) }
         let pem = section(label, data)
         if let key = try? P256.Signing.PrivateKey(pemRepresentation: pem) { return (key.x963Representation, .ec) }
         if let key = try? P384.Signing.PrivateKey(pemRepresentation: pem) { return (key.x963Representation, .ec) }
         if let key = try? P521.Signing.PrivateKey(pemRepresentation: pem) { return (key.x963Representation, .ec) }
+        if let key = shortKey(data, label: label) { return (key, .ec) }
         // PKCS #8: a version, the algorithm, and the key itself.
         let rsa = DER.identifier(0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x01)
         guard let info = DER.read(data), let version = DER.read(info.content),
               let algorithm = DER.read(version.rest), algorithm.content.starts(with: rsa),
               let key = DER.read(algorithm.rest), key.tag == 0x04 else { throw IdentityFileError.unsupportedKey }
         return (key.content, .rsa)
+    }
+
+    /// Reads an elliptic curve key whose number begins with zeros. LibreSSL leaves those out,
+    /// which affects one key in 256, and CryptoKit then refuses the key.
+    private static func shortKey(_ data: Data, label: String) -> Data? {
+        var data = data
+        var curve: Data?
+        if label != "EC PRIVATE KEY" {
+            let ec = DER.identifier(0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x02, 0x01)
+            guard let info = DER.read(data), let version = DER.read(info.content),
+                  let algorithm = DER.read(version.rest), algorithm.content.starts(with: ec),
+                  let key = DER.read(algorithm.rest), key.tag == 0x04 else { return nil }
+            curve = Data(algorithm.content.dropFirst(ec.count))
+            data = key.content
+        }
+        // SEC 1: a version, the number, and optionally the curve.
+        guard let info = DER.read(data), let version = DER.read(info.content),
+              let number = DER.read(version.rest), number.tag == 0x04 else { return nil }
+        if curve == nil, let parameters = DER.read(number.rest), parameters.tag == 0xA0 { curve = parameters.content }
+        func padded(_ size: Int) -> Data { Data(count: max(0, size - number.content.count)) + number.content }
+        return switch curve {
+        case DER.identifier(0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x03, 0x01, 0x07):
+            try? P256.Signing.PrivateKey(rawRepresentation: padded(32)).x963Representation
+        case DER.identifier(0x2B, 0x81, 0x04, 0x00, 0x22):
+            try? P384.Signing.PrivateKey(rawRepresentation: padded(48)).x963Representation
+        case DER.identifier(0x2B, 0x81, 0x04, 0x00, 0x23):
+            try? P521.Signing.PrivateKey(rawRepresentation: padded(66)).x963Representation
+        default: nil
+        }
     }
 }

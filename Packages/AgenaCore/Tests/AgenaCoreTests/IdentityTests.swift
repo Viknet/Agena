@@ -1,4 +1,5 @@
 #if os(macOS)
+import CryptoKit
 import Foundation
 import Security
 import Testing
@@ -61,6 +62,27 @@ struct IdentityTests {
         let stranger = try ClientIdentity(name: "Stranger").pem
         let strangersKey = String(stranger[stranger.range(of: "-----BEGIN PRIVATE")!.lowerBound...])
         #expect(throws: IdentityFileError.mismatch) { try ClientIdentity(pem: open + strangersKey, name: "") }
+    }
+
+    /// LibreSSL leaves out zeros at the beginning of a key, as here.
+    @Test func importsKeysThatBeginWithZero() throws {
+        var key = P256.Signing.PrivateKey()
+        while key.rawRepresentation.first != 0 { key = P256.Signing.PrivateKey() }
+        let number = DER.element(0x04, Data(key.rawRepresentation.drop { $0 == 0 }))
+        let curve = DER.identifier(0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x03, 0x01, 0x07)
+        let version = DER.integer(Data([1]))
+        let files = [
+            "EC PRIVATE KEY": DER.sequence(version, number, DER.element(0xA0, curve)),
+            "PRIVATE KEY": DER.sequence(
+                DER.integer(Data([0])), DER.sequence(DER.identifier(0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x02, 0x01), curve),
+                DER.element(0x04, DER.sequence(version, number))),
+        ]
+        let certificate = try CertificateBuilder.selfSigned(name: "Zero", key: key)
+        for (label, data) in files {
+            let pem = "-----BEGIN \(label)-----\n\(data.base64EncodedString())\n-----END \(label)-----\n"
+                + "-----BEGIN CERTIFICATE-----\n\(certificate.base64EncodedString())\n-----END CERTIFICATE-----\n"
+            #expect(try ClientIdentity(pem: pem).makeSecIdentity() != nil, "\(label)")
+        }
     }
 
     @Test func refusesUnsupportedKeys() throws {
