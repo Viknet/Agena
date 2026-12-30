@@ -10,6 +10,8 @@ struct TabItemView: View {
     let style: Style
     var onSelect: () -> Void = {}
 
+    @State private var isHovered = false
+
     private var isSelected: Bool { tab === browser.selectedTab }
 
     var body: some View {
@@ -20,7 +22,8 @@ struct TabItemView: View {
             switch style {
             case .strip:
                 Text(verbatim: tab.title)
-                    .font(.callout)
+                    .font(.callout.weight(isSelected ? .semibold : .regular))
+                    .foregroundStyle(Color.primary.opacity(isSelected ? 1 : 0.7))
                     .lineLimit(1)
                     .padding(.horizontal, 30)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -31,7 +34,12 @@ struct TabItemView: View {
         .buttonStyle(.plain)
         .background {
             switch style {
-            case .strip: Capsule().fill(.primary.opacity(isSelected ? 0.12 : 0.04))
+            case .strip:
+                if isSelected {
+                    Capsule().fill(.tint.opacity(0.22)).strokeBorder(.tint.opacity(0.55), lineWidth: 1)
+                } else if isHovered {
+                    Capsule().fill(.primary.opacity(0.07))
+                }
             case .card: RoundedRectangle(cornerRadius: 16).fill(.background.secondary)
             }
         }
@@ -63,6 +71,7 @@ struct TabItemView: View {
         }
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .onMiddleClick { browser.close(tab) }
+        .onHover { isHovered = $0 }
     }
 
     private var card: some View {
@@ -83,12 +92,25 @@ struct TabItemView: View {
     }
 }
 
-/// Tabs in a row. They share the width until they get too narrow, then the row scrolls.
+/// Tabs in a row on a glass bar. They share the width until they get too narrow, then the row scrolls.
 struct TabStrip: View {
     let browser: BrowserModel
 
     private static let minimumWidth: CGFloat = 130
     private static let spacing: CGFloat = 6
+    #if os(macOS)
+    private static let height: CGFloat = 28
+    #else
+    private static let height: CGFloat = 36
+    #endif
+
+    /// A line before a tab, unless the selected tab's outline already separates the two.
+    @ViewBuilder private func separator(before tab: Tab) -> some View {
+        if let index = browser.tabs.firstIndex(where: { $0 === tab }), index > 0,
+           ![index, index - 1].contains(browser.selectedIndex) {
+            Rectangle().fill(.separator).frame(width: 1, height: 16).offset(x: -(Self.spacing + 1) / 2)
+        }
+    }
 
     var body: some View {
         GeometryReader { proxy in
@@ -100,6 +122,7 @@ struct TabStrip: View {
                     ForEach(Array(zip(browser.tabs, frames)), id: \.0.id) { tab, frame in
                         TabItemView(browser: browser, tab: tab, style: .strip)
                             .frame(width: frame.upperBound - frame.lowerBound)
+                            .overlay(alignment: .leading) { separator(before: tab) }
                             .offset(x: frame.lowerBound)
                     }
                 }
@@ -111,6 +134,7 @@ struct TabStrip: View {
                             ForEach(browser.tabs) { tab in
                                 TabItemView(browser: browser, tab: tab, style: .strip)
                                     .frame(width: Self.minimumWidth)
+                                    .overlay(alignment: .leading) { separator(before: tab) }
                             }
                         }
                     }
@@ -118,11 +142,12 @@ struct TabStrip: View {
                 }
             }
         }
-        .frame(height: 32)
+        .frame(height: Self.height)
+        .clipShape(.capsule)
+        .padding(3)
+        .glassEffect(.regular, in: .capsule)
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
-        .background(.bar)
-        .overlay(alignment: .bottom) { Divider() }
     }
 }
 

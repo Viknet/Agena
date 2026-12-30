@@ -14,7 +14,7 @@ struct BrowserView: View {
 
         NavigationStack {
             TabPages(browser: browser)
-                .safeAreaInset(edge: .top, spacing: 0) {
+                .safeAreaBar(edge: .top, spacing: 0) {
                     if presentation == .strip, browser.tabs.count > 1 { TabStrip(browser: browser) }
                 }
                 .overlay { SuggestionList(browser: browser, isCompact: presentation == .overview) }

@@ -14,7 +14,7 @@ A lightweight, native browser for the [Gemini protocol](https://geminiprotocol.n
 
 ## Building
 
-Requires Xcode 27.1 or later, and runs on macOS 26, iOS 26 and iPadOS 26 or later. Open `Agena.xcodeproj` and run the `Agena` scheme.
+Requires Xcode 27.1 or later, and runs on macOS 26, iOS 26 and iPadOS 26 or later. Open `Agena.xcodeproj` and run the `Agena` scheme. Release builds for the Mac are universal: they run natively on Apple silicon and Intel. Debug builds contain only the architecture of your own Mac.
 
 ```sh
 swift test --package-path Packages/AgenaCore     # protocol, gemtext, trust, storage

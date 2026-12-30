@@ -82,6 +82,7 @@ final class AgenaUITests: XCTestCase {
         XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         address.typeText("demo.example/two\n")
         XCTAssert(heading("Page /two").waitForExistence(timeout: 5))
+        capture("tabs")
         app.buttons["All Tabs"].firstMatch.tap()
         XCTAssert(app.staticTexts["2 Tabs"].waitForExistence(timeout: 5))
         capture("overview")
